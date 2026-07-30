@@ -226,6 +226,8 @@ button.danger:hover { color: #14100A; background: var(--danger); filter: none; }
   width: 100%;
   border-radius: 6px;
   background: var(--panel-2);
+  -webkit-user-drag: none;
+  user-select: none;
 }
 #detailCaption {
   margin: 12px 0 6px;
