@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+
+dist/
+build/
+.next/
+out/
+
+# Local stand-in for the Railway volume
+backend/uploads/
+
+.DS_Store
+*.log
