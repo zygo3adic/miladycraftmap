@@ -151,6 +151,11 @@ let lastX = 0;
 let lastY = 0;
 let moved = 0;
 
+// draggable=false and pointer-events:none on tile <img>s aren't enough to
+// stop the browser's native image drag-and-drop in every case (seen with
+// the full-map-sized backdrop tile), so cancel the gesture outright.
+stage.addEventListener("dragstart", (e) => e.preventDefault());
+
 stage.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   moved = 0;
