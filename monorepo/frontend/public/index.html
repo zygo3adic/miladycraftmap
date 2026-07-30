@@ -22,78 +22,98 @@
     <button id="addBtn" type="button" class="primary">Pin a screenshot</button>
   </header>
 
-  <main class="module" id="mapModule">
-    <div class="module-header">
-      <h1 class="module-title">World map</h1>
-      <div id="layerSwitch" role="group" aria-label="Map layer"></div>
-      <div id="readout" role="status" aria-live="off">
-        <span class="k">X</span><span id="rx" class="v">—</span>
-        <span class="k">Z</span><span id="rz" class="v">—</span>
-        <span class="k">zoom</span><span id="rzoom" class="v">1.00</span>
-      </div>
-    </div>
+  <div id="workspace">
 
-    <div class="module-body">
-      <div id="stage" aria-label="World map">
-        <div id="canvas">
-          <div id="backdrop" aria-hidden="true"></div>
-          <div id="tiles" aria-hidden="true"></div>
-          <div id="pins"></div>
-          <div id="ghost" hidden aria-hidden="true"></div>
+    <main class="module" id="mapModule">
+      <div class="module-header">
+        <h1 class="module-title">World map</h1>
+        <div id="layerSwitch" role="group" aria-label="Map layer"></div>
+        <div id="readout" role="status" aria-live="off">
+          <span class="k">X</span><span id="rx" class="v">—</span>
+          <span class="k">Z</span><span id="rz" class="v">—</span>
+          <span class="k">zoom</span><span id="rzoom" class="v">1.00</span>
         </div>
-
-        <p id="mapError" hidden>
-          No map tiles found. Run <code>make-tiles.py</code> against the source
-          render and commit its output under <code>public/tiles/</code>.
-        </p>
-
-        <aside id="detail" class="module floating" hidden>
-          <div class="module-header">
-            <h2 class="module-title">Screenshot</h2>
-            <button class="close" id="detailClose" type="button" aria-label="Close">&times;</button>
-          </div>
-          <div class="module-body">
-            <img id="detailImg" alt="" draggable="false">
-            <p id="detailCaption"></p>
-            <p id="detailCoords" class="mono"></p>
-            <p id="detailTaken" class="mono" hidden></p>
-            <button id="deleteBtn" type="button" class="danger">Delete</button>
-          </div>
-        </aside>
-
-        <aside id="form" class="module floating" hidden>
-          <div class="module-header">
-            <h2 class="module-title">Pin a screenshot</h2>
-            <button class="close" id="formClose" type="button" aria-label="Close">&times;</button>
-          </div>
-          <div class="module-body">
-            <label for="file">Screenshot</label>
-            <input id="file" type="file" accept="image/png,image/jpeg,image/webp">
-
-            <div class="row">
-              <span>
-                <label for="fx">X</label>
-                <input id="fx" type="number" step="1" inputmode="numeric">
-              </span>
-              <span>
-                <label for="fz">Z</label>
-                <input id="fz" type="number" step="1" inputmode="numeric">
-              </span>
-            </div>
-            <p id="coordHint" class="mono" hidden></p>
-
-            <button id="pickBtn" type="button" class="ghost">Pick location on map</button>
-
-            <label for="caption">Caption</label>
-            <input id="caption" type="text" maxlength="280" placeholder="Where is this?">
-
-            <button id="submitBtn" type="button" class="primary">Add to map</button>
-            <p id="formMsg" hidden></p>
-          </div>
-        </aside>
       </div>
+
+      <div class="module-body">
+        <div id="stage" aria-label="World map">
+          <div id="canvas">
+            <div id="backdrop" aria-hidden="true"></div>
+            <div id="tiles" aria-hidden="true"></div>
+            <div id="pins"></div>
+            <div id="ghost" hidden aria-hidden="true"></div>
+          </div>
+
+          <p id="mapError" hidden>
+            No map tiles found. Run <code>make-tiles.py</code> against the source
+            render and commit its output under <code>public/tiles/</code>.
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Exactly one of these three is visible at a time; the placeholder keeps
+         the split stable so the map never resizes as panels come and go. -->
+    <div id="side">
+
+      <aside id="detail" class="module" hidden>
+        <div class="module-header">
+          <h2 class="module-title">Screenshot</h2>
+          <button class="close" id="detailClose" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div class="module-body">
+          <img id="detailImg" alt="" draggable="false">
+          <p id="detailCaption"></p>
+          <p id="detailCoords" class="mono"></p>
+          <p id="detailTaken" class="mono" hidden></p>
+          <button id="deleteBtn" type="button" class="danger">Delete</button>
+        </div>
+      </aside>
+
+      <aside id="form" class="module" hidden>
+        <div class="module-header">
+          <h2 class="module-title">Pin a screenshot</h2>
+          <button class="close" id="formClose" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div class="module-body">
+          <label for="file">Screenshot</label>
+          <input id="file" type="file" accept="image/png,image/jpeg,image/webp">
+
+          <div class="row">
+            <span>
+              <label for="fx">X</label>
+              <input id="fx" type="number" step="1" inputmode="numeric">
+            </span>
+            <span>
+              <label for="fz">Z</label>
+              <input id="fz" type="number" step="1" inputmode="numeric">
+            </span>
+          </div>
+          <p id="coordHint" class="mono" hidden></p>
+
+          <button id="pickBtn" type="button" class="ghost">Pick location on map</button>
+
+          <label for="caption">Caption</label>
+          <input id="caption" type="text" maxlength="280" placeholder="Where is this?">
+
+          <button id="submitBtn" type="button" class="primary">Add to map</button>
+          <p id="formMsg" hidden></p>
+        </div>
+      </aside>
+
+      <div id="sideEmpty" class="module">
+        <div class="module-header">
+          <h2 class="module-title">Screenshot</h2>
+        </div>
+        <div class="module-body">
+          <p class="empty-hint">
+            Click a pin on the map to see the screenshot taken there.
+          </p>
+        </div>
+      </div>
+
     </div>
-  </main>
+  </div>
 
   <footer id="foot">
     Made with <span class="heart">♥</span> by a milady

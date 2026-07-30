@@ -74,8 +74,16 @@ signature tactile detail; a plain flat button looks out of place.
 
 Layout is RemiStats' document model rather than a full-bleed map: the map sits
 in a bordered `.module` with a `.module-header` strip (title, layer switcher,
-coordinate readout). `#detail` and `#form` are `.module.floating` panels over
-the map area.
+coordinate readout).
+
+`#workspace` is a two-column grid — map left, screenshot right, deliberately
+equal. `grid-template-columns: 1fr 1fr` rather than flex, because `flex: 1 1 0`
+left the halves a couple of pixels apart through subpixel rounding. The right
+column holds `#detail`, `#form` and `#sideEmpty`, and **exactly one is visible
+at a time** — route every change through `showPanel()` rather than setting
+`.hidden` directly. The placeholder exists so the split never changes width,
+which would resize the map and shift the view under the user. Below 900px the
+grid collapses to one column and the two stack.
 
 Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
 text and `RemiliaWestern` for the wordmark, both taken from remistats.net.
@@ -101,6 +109,15 @@ mapPixelY = (worldZ - MAP_ORIGIN_Z) / MAP_SCALE
 `MAP_ORIGIN_X` / `MAP_ORIGIN_Z` are the world coordinates of the **top-left
 pixel** of the map image. `MAP_SCALE` is blocks per map pixel — 1 for the full
 resolution tiles, higher only if the render gets downscaled.
+
+**The view is clamped so the panel's background is never visible behind the
+map.** `minScale()` is the covering scale (`max` of the two stage/map ratios,
+not `min`), and `clampView()` in `applyTransform` bounds pan to the overhang —
+zoom alone isn't enough, since you could otherwise drag an edge inward. The
+deliberate trade-off: in a panel that isn't square you can no longer see the
+whole map at once, because fitting it would have to letterbox. A
+`ResizeObserver` on `#stage` re-clamps, since resizing changes what covering
+means.
 
 Note the axes: Minecraft's **Z** is the vertical axis on a top-down map, not Y.
 Getting these confused transposes every pin.

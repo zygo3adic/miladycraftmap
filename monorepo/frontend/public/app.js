@@ -3,7 +3,6 @@ const API = CFG.apiUrl || "";
 const ORIGIN_X = CFG.originX || 0;
 const ORIGIN_Z = CFG.originZ || 0;
 
-const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
 const TILE_MARGIN = 1; // extra tiles to prefetch past the viewport edge
 
@@ -28,6 +27,7 @@ const detailTaken = document.getElementById("detailTaken");
 const deleteBtn = document.getElementById("deleteBtn");
 
 const form = document.getElementById("form");
+const sideEmpty = document.getElementById("sideEmpty");
 const fileInput = document.getElementById("file");
 const fx = document.getElementById("fx");
 const fz = document.getElementById("fz");
@@ -70,7 +70,31 @@ function screenToWorld(clientX, clientY) {
   return [Math.round(mapX + ORIGIN_X), Math.round(mapY + ORIGIN_Z)];
 }
 
+/* The smallest zoom at which the map still covers the whole stage — "cover"
+   rather than "contain", so the panel's own background is never visible
+   behind the map. Note the consequence: in a panel that isn't square you can
+   no longer see the entire map at once, since fitting it would have to letterbox. */
+function minScale() {
+  return Math.max(
+    stage.clientWidth / manifest.width,
+    stage.clientHeight / manifest.height
+  );
+}
+
+/* Zoom alone isn't enough — at any scale you could still drag the map's edge
+   inward and expose the background, so pan is bounded by the overhang. Both
+   overhangs are guaranteed non-negative because minScale covers both axes. */
+function clampView() {
+  if (!manifest) return;
+  scale = Math.min(MAX_SCALE, Math.max(minScale(), scale));
+  const w = manifest.width * scale;
+  const h = manifest.height * scale;
+  panX = Math.min(0, Math.max(stage.clientWidth - w, panX));
+  panY = Math.min(0, Math.max(stage.clientHeight - h, panY));
+}
+
 function applyTransform() {
+  clampView();
   canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
   canvas.style.setProperty("--inv", 1 / scale);
   rzoom.textContent = scale.toFixed(2);
@@ -385,7 +409,7 @@ stage.addEventListener("pointermove", (e) => {
 
   if (pointers.size === 2 && pinch) {
     const box = stage.getBoundingClientRect();
-    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, pinch.scale0 * (pointerDistance() / pinch.dist)));
+    const next = Math.min(MAX_SCALE, Math.max(minScale(), pinch.scale0 * (pointerDistance() / pinch.dist)));
     const [midX, midY] = pointerMidpoint();
     const mx = midX - box.left;
     const my = midY - box.top;
@@ -454,7 +478,7 @@ stage.addEventListener("wheel", (e) => {
   const cy = e.clientY - box.top;
 
   const factor = Math.exp(-e.deltaY * 0.0015);
-  const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * factor));
+  const next = Math.min(MAX_SCALE, Math.max(minScale(), scale * factor));
   if (next === scale) return;
 
   // Keep the point under the cursor pinned in place.
@@ -506,16 +530,26 @@ function showDetail(shot, pin) {
   const taken = (shot.taken_at || "").replace("T", " ").slice(0, 16);
   detailTaken.textContent = taken ? `Taken ${taken}` : "";
   detailTaken.hidden = !taken;
-  detail.hidden = false;
-  form.hidden = true;
+  showPanel(detail);
 }
 
-document.getElementById("detailClose").addEventListener("click", () => {
-  detail.hidden = true;
+/* The side column always holds exactly one module, so the split stays put
+   instead of the map resizing every time a panel opens. Pass null for the
+   placeholder. */
+function showPanel(which) {
+  detail.hidden = which !== detail;
+  form.hidden = which !== form;
+  sideEmpty.hidden = which !== null;
+}
+
+function closeDetail() {
+  showPanel(null);
   if (openPin) openPin.setAttribute("aria-expanded", "false");
   openPin = null;
   openShot = null;
-});
+}
+
+document.getElementById("detailClose").addEventListener("click", closeDetail);
 
 /* ---- admin delete ------------------------------------------------------ */
 
@@ -537,10 +571,7 @@ deleteBtn.addEventListener("click", async () => {
     if (res.status === 401) throw new Error("Wrong admin token.");
     if (!res.ok) throw new Error(`Delete failed (${res.status})`);
 
-    detail.hidden = true;
-    if (openPin) openPin.setAttribute("aria-expanded", "false");
-    openPin = null;
-    openShot = null;
+    closeDetail();
     await load();
   } catch (err) {
     alert(err.message);
@@ -560,12 +591,11 @@ function setPicking(on) {
 }
 
 document.getElementById("addBtn").addEventListener("click", () => {
-  form.hidden = false;
-  detail.hidden = true;
+  showPanel(form);
 });
 
 document.getElementById("formClose").addEventListener("click", () => {
-  form.hidden = true;
+  showPanel(null);
   setPicking(false);
 });
 
@@ -693,11 +723,21 @@ function fitMap() {
   // absolutely positioned, so sizing the containers changes nothing visually
   // — but it did stretch #canvas's paint bounds to the full 11360px map at
   // every zoom, which is a big part of what the compositor had to budget for.
-  scale = Math.min(stage.clientWidth / w, stage.clientHeight / h, 1);
+  //
+  // Starts fully zoomed out, which is now the covering scale, centred on the
+  // axis that overhangs. applyTransform re-clamps both.
+  scale = minScale();
   panX = (stage.clientWidth - w * scale) / 2;
   panY = (stage.clientHeight - h * scale) / 2;
   applyTransform();
 }
+
+/* The stage changes size on window resize and when the layout switches
+   between side-by-side and stacked. Both change what "covering" means, so the
+   view has to be re-clamped or the background would show through. */
+new ResizeObserver(() => {
+  if (manifest) applyTransform();
+}).observe(stage);
 
 /* ---- layers ---------------------------------------------------------- */
 
