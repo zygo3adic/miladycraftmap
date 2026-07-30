@@ -127,12 +127,19 @@ function renderBackdrop() {
 const TILE_SETTLE_MS = 150;
 const FALLBACK_LEVELS = 2; // coarser levels kept loaded beneath the current one
 
+let neededKeys = new Set(); // tiles the current view wants, for coverage checks
+
 let renderedLevel = null;
 let tileRaf = 0;
 let tileTimer = 0;
 
 function scheduleTiles() {
   if (!manifest) return;
+
+  // Re-checked here, on every transform change, rather than only when tiles
+  // settle: a zoom-out opens a gap in the same frame it happens, so waiting
+  // for the tile update would show bare background for a frame first.
+  updateBackdrop();
 
   // Deferring is only safe in one direction. Zooming *in* wants a finer level
   // than what's up, and the coarser tiles already on screen still cover the
@@ -198,6 +205,32 @@ function dropStaleLevels() {
   }
 }
 
+/* The underlay only earns its keep while something above it is missing. Left
+   painted the rest of the time it's 9 images CSS-upscaled to 4096px each —
+   32768px apiece at full zoom — sitting under everything, which is a lot for
+   the compositor to carry for no visible benefit. Hidden with `display: none`
+   rather than opacity or visibility, so it drops out of painting entirely. */
+function updateBackdrop() {
+  backdrop.style.display = viewportCovered() ? "none" : "";
+}
+
+function viewportCovered() {
+  // neededKeys spans the viewport plus a margin, so once every one of them has
+  // painted there is nothing left for the underlay to show through.
+  if (renderedLevel === null || neededKeys.size === 0) return false;
+  if (renderedLevel !== tileLevelForScale(scale)) return false;
+  for (const key of neededKeys) {
+    const img = renderedTiles.get(key);
+    if (!img || !img.complete || img.naturalWidth === 0) return false;
+  }
+  return true;
+}
+
+function onTileSettled() {
+  dropStaleLevels();
+  updateBackdrop();
+}
+
 function updateTiles() {
   if (!manifest) return;
   clearTimeout(tileTimer);
@@ -225,8 +258,8 @@ function updateTiles() {
         const img = document.createElement("img");
         img.className = "tile";
         img.draggable = false;
-        img.addEventListener("load", dropStaleLevels, { once: true });
-        img.addEventListener("error", dropStaleLevels, { once: true });
+        img.addEventListener("load", onTileSettled, { once: true });
+        img.addEventListener("error", onTileSettled, { once: true });
         img.src = tileUrl(level, tx, ty);
         img.style.left = `${tx * span}px`;
         img.style.top = `${ty * span}px`;
@@ -238,24 +271,37 @@ function updateTiles() {
     }
   }
 
-  // Anything that no longer overlaps the viewport goes, whatever its level.
-  // Retained coarser levels would otherwise pile up across a long pan, since
-  // only the current level's tiles are tracked in `needed`.
   for (const [key, img] of renderedTiles) {
     const [l, tx, ty] = key.split("-").map(Number);
-    const s = manifest.tileSize * 2 ** l;
-    const offscreen =
-      (tx + 1) * s <= mapXMin || tx * s >= mapXMax ||
-      (ty + 1) * s <= mapYMin || ty * s >= mapYMax;
-    if (offscreen || (l === level && !needed.has(key))) {
+    let drop;
+    if (l === level) {
+      // `needed` already includes the prefetch margin, so it is the authority
+      // here. Testing these against the bare viewport instead deleted every
+      // margin tile on the same pass that created it, so a ring of tiles was
+      // requested and thrown away on every pan frame — visible as flickering
+      // around the edges, and it kept the viewport from ever counting as
+      // covered.
+      drop = !needed.has(key);
+    } else {
+      // Retained coarser levels aren't in `needed`, so they'd otherwise pile
+      // up across a long pan. Same margin, so they don't churn either.
+      const s = manifest.tileSize * 2 ** l;
+      const pad = s * TILE_MARGIN;
+      drop =
+        (tx + 1) * s <= mapXMin - pad || tx * s >= mapXMax + pad ||
+        (ty + 1) * s <= mapYMin - pad || ty * s >= mapYMax + pad;
+    }
+    if (drop) {
       img.remove();
       renderedTiles.delete(key);
     }
   }
 
-  // Before dropStaleLevels, which reads it to decide what counts as stale.
+  // Both set before the calls below, which read them to decide what counts as
+  // stale and whether anything still needs the underlay.
   renderedLevel = level;
-  dropStaleLevels();
+  neededKeys = needed;
+  onTileSettled();
 }
 
 /* ---- pan and zoom ---------------------------------------------------- */
@@ -643,12 +689,10 @@ async function load() {
 function fitMap() {
   const w = manifest.width;
   const h = manifest.height;
-  pinLayer.style.width = `${w}px`;
-  pinLayer.style.height = `${h}px`;
-  tilesLayer.style.width = `${w}px`;
-  tilesLayer.style.height = `${h}px`;
-  backdrop.style.width = `${w}px`;
-  backdrop.style.height = `${h}px`;
+  // Deliberately no width/height on the three layers. Every child is
+  // absolutely positioned, so sizing the containers changes nothing visually
+  // — but it did stretch #canvas's paint bounds to the full 11360px map at
+  // every zoom, which is a big part of what the compositor had to budget for.
   scale = Math.min(stage.clientWidth / w, stage.clientHeight / h, 1);
   panX = (stage.clientWidth - w * scale) / 2;
   panY = (stage.clientHeight - h * scale) / 2;
@@ -677,7 +721,9 @@ async function setLayer(id, { fit = false } = {}) {
   for (const img of renderedTiles.values()) img.remove();
   renderedTiles.clear();
   renderedLevel = null;
+  neededKeys = new Set();
   renderBackdrop();
+  updateBackdrop(); // nothing above it yet, so it has to be showing
 
   // Switching keeps the current view; only the first load frames the map.
   if (fit) fitMap();

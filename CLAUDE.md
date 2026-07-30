@@ -120,15 +120,38 @@ covers `256 * 2^z` map pixels. The viewer picks the level where a tile pixel is
 about one screen pixel (`z = round(log2(1/scale))`) and loads only the tiles
 intersecting the viewport.
 
-**Level `BACKDROP_LEVEL` (4) is permanently resident underneath**, all 9 tiles
-of it, so every point on the map always has *something* drawn beneath the
-current level. It used to be the single level-6 tile — 16KB, but only 177px
-for the entire world, so coarse that any gap looked like the map had vanished
-rather than gone soft. Level 4 is 9 tiles / 240KB and holds the whole map at
-710px. Don't drop this to save requests; it's what stops gaps reading as bugs.
+**Level `BACKDROP_LEVEL` (4) is the underlay**, all 9 tiles of it, so a tile
+that hasn't arrived shows a coarser version of the right place instead of a
+gap. It used to be the single level-6 tile — 16KB, but only 177px for the
+entire world, so coarse that any gap looked like the map had vanished rather
+than gone soft. Level 4 is 9 tiles / 240KB and holds the whole map at 710px.
+
+It is `display: none` whenever the current level covers the viewport
+(`viewportCovered`), and only painted during transitions. Left visible it is 9
+images CSS-upscaled to 4096px each — 32768px apiece at full zoom — under
+everything, which was heavy enough to make the compositor thrash. Coverage is
+re-checked in `scheduleTiles` on every transform change, not just when tiles
+settle, so a zoom-out that opens a gap gets the underlay in the same frame.
+
+**`#canvas` must not have `will-change: transform`.** It pins the map into a
+permanently promoted compositing layer; at the map's extent that layer is
+large enough that the browser starts discarding and re-rasterising it, which
+showed up as the whole map blinking out when a drag started and even unrelated
+images (the screenshot panel) flickering. For the same reason the three layers
+inside it are left unsized — every child is absolutely positioned, so sizing
+the containers to 11360px changed nothing visually but stretched the paint
+bounds to the whole map at every zoom.
 
 `manifest.json` is generated, not hand-written. Regenerate it by rerunning the
 script rather than editing it.
+
+**The offscreen prune must use the same margin as `needed`.** `needed` covers
+the viewport plus `TILE_MARGIN` tiles of prefetch, so pruning the current
+level against the bare viewport deleted every margin tile on the same pass
+that created it — a ring of tiles requested and thrown away on every pan
+frame, visible as flickering around the edges, and it also kept the viewport
+from ever counting as covered. `needed` is the authority for the current
+level; other levels use the same margin.
 
 Whether the outgoing level may be dropped is derived from the images
 (`img.complete`), never accumulated in a counter, and is always measured

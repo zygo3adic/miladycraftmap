@@ -180,7 +180,12 @@ html, body {
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  will-change: transform;
+  /* No `will-change: transform` here. It pins this into a permanently
+     promoted compositing layer, and with the map's extent that layer is
+     enormous — at high zoom the browser starts discarding and re-rasterising
+     it, which showed up as the whole map blinking out on drag and even
+     unrelated images (the screenshot panel) flickering. Letting the browser
+     promote on its own during the gesture is cheaper and steadier. */
 }
 
 #backdrop, #tiles {
