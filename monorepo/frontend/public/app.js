@@ -92,9 +92,17 @@ function tileLevelForScale(s) {
   return Math.min(manifest.levels - 1, Math.max(0, z));
 }
 
+/* The underlay covers the whole map at all times, so any tile that hasn't
+   arrived yet shows a coarser version of the right place rather than a gap.
+   The coarsest level is one 16KB tile but only 177px for the entire world —
+   so blurry that a zoom-out exposing new map looked like chunks vanishing.
+   Level 4 is 9 tiles / 240KB and holds the whole map at 710px, 16x the
+   detail, which is a worthwhile trade for a permanently resident layer. */
+const BACKDROP_LEVEL = 4;
+
 function renderBackdrop() {
   backdrop.replaceChildren();
-  const level = manifest.levels - 1;
+  const level = Math.min(BACKDROP_LEVEL, manifest.levels - 1);
   const info = manifest.levelInfo[level];
   const span = manifest.tileSize * 2 ** level;
   for (let ty = 0; ty < info.rows; ty++) {
@@ -117,6 +125,7 @@ function renderBackdrop() {
    keep showing them instead of fetching every level it passes through. */
 
 const TILE_SETTLE_MS = 150;
+const FALLBACK_LEVELS = 2; // coarser levels kept loaded beneath the current one
 
 let renderedLevel = null;
 let tileRaf = 0;
@@ -125,16 +134,25 @@ let tileTimer = 0;
 function scheduleTiles() {
   if (!manifest) return;
 
-  if (renderedLevel !== null && tileLevelForScale(scale) !== renderedLevel) {
-    // Mid-zoom across a level boundary — wait for it to settle so only the
-    // level actually landed on gets fetched.
+  // Deferring is only safe in one direction. Zooming *in* wants a finer level
+  // than what's up, and the coarser tiles already on screen still cover the
+  // whole viewport meanwhile — just softer — so waiting costs nothing visible
+  // and skips fetching every level swept through.
+  //
+  // Zooming *out* is the opposite: the finer tiles on screen only ever
+  // covered the old, smaller viewport, so zooming out exposes map they never
+  // reached. Waiting there leaves real gaps, filled only by the level-6
+  // backdrop, which at that point is a handful of enormous blurry pixels —
+  // which is what made chunks appear to flicker in and out during a fast
+  // zoom. So coarser levels are fetched promptly instead.
+  if (renderedLevel !== null && tileLevelForScale(scale) < renderedLevel) {
     clearTimeout(tileTimer);
     tileTimer = setTimeout(updateTiles, TILE_SETTLE_MS);
     return;
   }
 
-  // Same level, so this is a pan: stream tiles in as they scroll into view,
-  // one update per frame no matter how many pointer events arrive.
+  // Panning, or zooming out: stream tiles in as they come into view, one
+  // update per frame no matter how many pointer events arrive.
   if (tileRaf) return;
   tileRaf = requestAnimationFrame(() => {
     tileRaf = 0;
@@ -166,7 +184,14 @@ function levelFullyLoaded(level) {
 function dropStaleLevels() {
   if (renderedLevel === null || !levelFullyLoaded(renderedLevel)) return;
   for (const [key, img] of renderedTiles) {
-    if (levelOf(key) !== renderedLevel) {
+    const l = levelOf(key);
+    // Finer levels (lower numbers) are the numerous ones and cover less map
+    // than the current level, so they're dead weight once we've zoomed out
+    // past them. Coarser levels are few and each covers a lot of ground —
+    // they're what fills the screen the instant a zoom-out exposes map the
+    // current tiles never reached, so keep a couple as an instant fallback
+    // rather than falling all the way back to the level-6 backdrop.
+    if (l < renderedLevel || l > renderedLevel + FALLBACK_LEVELS) {
       img.remove();
       renderedTiles.delete(key);
     }
@@ -213,10 +238,16 @@ function updateTiles() {
     }
   }
 
-  // Tiles at this level that scrolled out of view are safe to drop now;
-  // other levels wait until this one has loaded, so nothing blank shows.
+  // Anything that no longer overlaps the viewport goes, whatever its level.
+  // Retained coarser levels would otherwise pile up across a long pan, since
+  // only the current level's tiles are tracked in `needed`.
   for (const [key, img] of renderedTiles) {
-    if (levelOf(key) === level && !needed.has(key)) {
+    const [l, tx, ty] = key.split("-").map(Number);
+    const s = manifest.tileSize * 2 ** l;
+    const offscreen =
+      (tx + 1) * s <= mapXMin || tx * s >= mapXMax ||
+      (ty + 1) * s <= mapYMin || ty * s >= mapYMax;
+    if (offscreen || (l === level && !needed.has(key))) {
       img.remove();
       renderedTiles.delete(key);
     }
