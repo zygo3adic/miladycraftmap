@@ -153,10 +153,16 @@ let moved = 0;
 
 stage.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
-  dragging = true;
   moved = 0;
   lastX = e.clientX;
   lastY = e.clientY;
+
+  // Capturing the pointer here (to support click-and-drag panning) would
+  // redirect the click event a pin click depends on to #stage instead of
+  // the pin, so leave pins alone and let their own click handler fire.
+  if (e.target.closest(".pin")) return;
+
+  dragging = true;
   stage.classList.add("dragging");
   stage.setPointerCapture(e.pointerId);
 });
