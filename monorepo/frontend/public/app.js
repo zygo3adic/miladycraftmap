@@ -121,7 +121,6 @@ const TILE_SETTLE_MS = 150;
 let renderedLevel = null;
 let tileRaf = 0;
 let tileTimer = 0;
-let pendingLoads = 0;
 
 function scheduleTiles() {
   if (!manifest) return;
@@ -143,20 +142,35 @@ function scheduleTiles() {
   });
 }
 
-function dropStaleLevels(level) {
+const levelOf = (key) => Number(key.split("-")[0]);
+
+/* Read off the images rather than tracked in a counter. Fast zooms remove
+   tiles while they're still in flight, and an aborted request may fire
+   neither load nor error — a counter would stay stuck above zero and stop
+   cleaning up entirely. `complete` is also true after an error, so one
+   missing tile can't wedge this either. */
+function levelFullyLoaded(level) {
   for (const [key, img] of renderedTiles) {
-    if (Number(key.split("-")[0]) !== level) {
+    if (levelOf(key) === level && !img.complete) return false;
+  }
+  return true;
+}
+
+/* The outgoing level stays up as filler until the incoming one has finished,
+   so a zoom never flashes down to the bare backdrop.
+
+   Measured against renderedLevel, never the live scale: mid-zoom the scale
+   already points at a level we haven't fetched yet, so comparing against it
+   deleted the tiles that were actually on screen the moment one of them
+   finished loading. */
+function dropStaleLevels() {
+  if (renderedLevel === null || !levelFullyLoaded(renderedLevel)) return;
+  for (const [key, img] of renderedTiles) {
+    if (levelOf(key) !== renderedLevel) {
       img.remove();
       renderedTiles.delete(key);
     }
   }
-}
-
-function onTileSettled() {
-  pendingLoads = Math.max(0, pendingLoads - 1);
-  // Only clear the outgoing level once its replacements are actually on
-  // screen, so a zoom never flashes down to the bare backdrop.
-  if (pendingLoads === 0 && manifest) dropStaleLevels(tileLevelForScale(scale));
 }
 
 function updateTiles() {
@@ -186,9 +200,8 @@ function updateTiles() {
         const img = document.createElement("img");
         img.className = "tile";
         img.draggable = false;
-        img.addEventListener("load", onTileSettled, { once: true });
-        img.addEventListener("error", onTileSettled, { once: true });
-        pendingLoads++;
+        img.addEventListener("load", dropStaleLevels, { once: true });
+        img.addEventListener("error", dropStaleLevels, { once: true });
         img.src = tileUrl(level, tx, ty);
         img.style.left = `${tx * span}px`;
         img.style.top = `${ty * span}px`;
@@ -201,16 +214,17 @@ function updateTiles() {
   }
 
   // Tiles at this level that scrolled out of view are safe to drop now;
-  // other levels wait for onTileSettled so nothing blank shows through.
+  // other levels wait until this one has loaded, so nothing blank shows.
   for (const [key, img] of renderedTiles) {
-    if (key.startsWith(`${level}-`) && !needed.has(key)) {
+    if (levelOf(key) === level && !needed.has(key)) {
       img.remove();
       renderedTiles.delete(key);
     }
   }
-  if (pendingLoads === 0) dropStaleLevels(level);
 
+  // Before dropStaleLevels, which reads it to decide what counts as stale.
   renderedLevel = level;
+  dropStaleLevels();
 }
 
 /* ---- pan and zoom ---------------------------------------------------- */
@@ -632,7 +646,6 @@ async function setLayer(id, { fit = false } = {}) {
   for (const img of renderedTiles.values()) img.remove();
   renderedTiles.clear();
   renderedLevel = null;
-  pendingLoads = 0;
   renderBackdrop();
 
   // Switching keeps the current view; only the first load frames the map.

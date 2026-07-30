@@ -124,6 +124,14 @@ low-resolution backdrop.
 `manifest.json` is generated, not hand-written. Regenerate it by rerunning the
 script rather than editing it.
 
+Whether the outgoing level may be dropped is derived from the images
+(`img.complete`), never accumulated in a counter, and is always measured
+against `renderedLevel` rather than the live `scale`. Both parts caused real
+bugs: comparing against the live scale deleted the tiles physically on screen
+whenever one finished loading mid-zoom (an intermittent flicker to the bare
+backdrop), and a counter leaked upward whenever a tile was removed while still
+in flight, since an aborted request fires neither `load` nor `error`.
+
 Tile *loading* is intentionally lazier than tile *drawing*. Because the CSS
 transform rescales whatever tiles are already on screen, a zoom that sweeps
 across level boundaries waits `TILE_SETTLE_MS` and then fetches only the level
