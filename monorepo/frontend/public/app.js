@@ -73,7 +73,7 @@ function applyTransform() {
   canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
   canvas.style.setProperty("--inv", 1 / scale);
   rzoom.textContent = scale.toFixed(2);
-  updateTiles();
+  scheduleTiles();
 }
 
 /* ---- tile pyramid ------------------------------------------------------
@@ -111,8 +111,56 @@ function renderBackdrop() {
   }
 }
 
+/* Loading is deliberately lazier than drawing. The CSS transform rescales
+   whatever tiles are already up, so a zoom that sweeps through levels can
+   keep showing them instead of fetching every level it passes through. */
+
+const TILE_SETTLE_MS = 150;
+
+let renderedLevel = null;
+let tileRaf = 0;
+let tileTimer = 0;
+let pendingLoads = 0;
+
+function scheduleTiles() {
+  if (!manifest) return;
+
+  if (renderedLevel !== null && tileLevelForScale(scale) !== renderedLevel) {
+    // Mid-zoom across a level boundary — wait for it to settle so only the
+    // level actually landed on gets fetched.
+    clearTimeout(tileTimer);
+    tileTimer = setTimeout(updateTiles, TILE_SETTLE_MS);
+    return;
+  }
+
+  // Same level, so this is a pan: stream tiles in as they scroll into view,
+  // one update per frame no matter how many pointer events arrive.
+  if (tileRaf) return;
+  tileRaf = requestAnimationFrame(() => {
+    tileRaf = 0;
+    updateTiles();
+  });
+}
+
+function dropStaleLevels(level) {
+  for (const [key, img] of renderedTiles) {
+    if (Number(key.split("-")[0]) !== level) {
+      img.remove();
+      renderedTiles.delete(key);
+    }
+  }
+}
+
+function onTileSettled() {
+  pendingLoads = Math.max(0, pendingLoads - 1);
+  // Only clear the outgoing level once its replacements are actually on
+  // screen, so a zoom never flashes down to the bare backdrop.
+  if (pendingLoads === 0 && manifest) dropStaleLevels(tileLevelForScale(scale));
+}
+
 function updateTiles() {
   if (!manifest) return;
+  clearTimeout(tileTimer);
 
   const level = tileLevelForScale(scale);
   const info = manifest.levelInfo[level];
@@ -137,6 +185,9 @@ function updateTiles() {
         const img = document.createElement("img");
         img.className = "tile";
         img.draggable = false;
+        img.addEventListener("load", onTileSettled, { once: true });
+        img.addEventListener("error", onTileSettled, { once: true });
+        pendingLoads++;
         img.src = tileUrl(level, tx, ty);
         img.style.left = `${tx * span}px`;
         img.style.top = `${ty * span}px`;
@@ -148,12 +199,17 @@ function updateTiles() {
     }
   }
 
+  // Tiles at this level that scrolled out of view are safe to drop now;
+  // other levels wait for onTileSettled so nothing blank shows through.
   for (const [key, img] of renderedTiles) {
-    if (!needed.has(key)) {
+    if (key.startsWith(`${level}-`) && !needed.has(key)) {
       img.remove();
       renderedTiles.delete(key);
     }
   }
+  if (pendingLoads === 0) dropStaleLevels(level);
+
+  renderedLevel = level;
 }
 
 /* ---- pan and zoom ---------------------------------------------------- */
@@ -526,8 +582,13 @@ async function setLayer(id, { fit = false } = {}) {
   manifest = m;
   localStorage.setItem("mapLayer", id);
 
+  // The outgoing layer's tiles are the wrong imagery, not just the wrong
+  // level, so they go immediately rather than lingering as filler.
+  clearTimeout(tileTimer);
   for (const img of renderedTiles.values()) img.remove();
   renderedTiles.clear();
+  renderedLevel = null;
+  pendingLoads = 0;
   renderBackdrop();
 
   // Switching keeps the current view; only the first load frames the map.

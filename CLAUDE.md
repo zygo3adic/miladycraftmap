@@ -82,6 +82,14 @@ low-resolution backdrop.
 `manifest.json` is generated, not hand-written. Regenerate it by rerunning the
 script rather than editing it.
 
+Tile *loading* is intentionally lazier than tile *drawing*. Because the CSS
+transform rescales whatever tiles are already on screen, a zoom that sweeps
+across level boundaries waits `TILE_SETTLE_MS` and then fetches only the level
+it landed on — otherwise every level swept through gets downloaded (a 30-step
+wheel zoom fetched 58 tiles to display 16). Panning is not deferred, just
+coalesced to one update per frame. Outgoing tiles are kept until the incoming
+level has finished loading, so zooming never flashes down to the bare backdrop.
+
 ### Layers
 
 Each layer is a separate pyramid under `frontend/public/tiles/<layer>/`, all
