@@ -31,11 +31,14 @@ change them, so don't assume a variable exists — check with the user.
 bind `0.0.0.0`. Binding to `localhost` produces a service that builds fine and
 then returns 502.
 
-**The app shell is served `no-store`; only tiles are cached.** `index.html`,
-`app.js`, `style.css` and `config.js` must not outlive a deploy — when they
-were cached for an hour like the tiles, a `git push` took up to an hour to
-reach anyone who had already loaded the site, and verifying a change locally
-needed a hard refresh. The split lives in `frontend/server.js` (`isTile`).
+**The app shell is served `no-store`; tiles and fonts are cached.**
+`index.html`, `app.js`, `style.css` and `config.js` must not outlive a deploy
+— when they were cached for an hour like the tiles, a `git push` took up to an
+hour to reach anyone who had already loaded the site, and verifying a change
+locally needed a hard refresh. Twice during development a "the fix didn't
+work" turned out to be a stale cached `app.js`, so if a change appears to have
+no effect, check what the browser actually loaded before debugging the code.
+The split lives in `frontend/server.js` (`CACHED_DIRS` / `isCacheable`).
 
 **Never inline the database URL.** `DATABASE_URL` is set on Railway as the
 reference variable `${{Postgres.DATABASE_URL}}`, which resolves to the private
@@ -50,6 +53,39 @@ require a code change.
 **The backend cannot scale past one replica** while images live on the volume —
 Railway volumes are single-writer. If horizontal scaling ever comes up, that
 requires moving to object storage first. Volumes are also not backed up.
+
+## Visual design
+
+The look is ported from the user's other site, **remistats.net** — pastel
+periwinkle panels, Remilia display type, tactile buttons. Two rules keep it
+coherent:
+
+**One hue drives everything.** `--theme-h` (currently `227`) generates every
+surface, border and text colour through the reference site's own formulas —
+`--surface-2h: hsl(h, 70%, 89%)`, `--border-light: hsl(h, 50%, 75%)`,
+`--accent: hsl(h, 60%, 45%)`, `--text: hsl(h, 35%, 18%)` and so on. Re-theming
+the site means changing that one number, so don't reintroduce hardcoded hexes
+for anything derivable from it.
+
+**Buttons carry a hard offset edge plus a soft drop:**
+`box-shadow: 0 2px 0 0 <border colour>, 0 5px 2.5px 0 rgba(0,0,0,.15)`, and
+`:active` translates down 2px while flattening the offset. That's the
+signature tactile detail; a plain flat button looks out of place.
+
+Layout is RemiStats' document model rather than a full-bleed map: the map sits
+in a bordered `.module` with a `.module-header` strip (title, layer switcher,
+coordinate readout). `#detail` and `#form` are `.module.floating` panels over
+the map area.
+
+Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
+text and `RemiliaWestern` for the wordmark, both taken from remistats.net.
+JetBrains Mono is kept for the coordinate readout and other figures only,
+because digits need to not jitter as they change.
+
+**`[hidden]` needs `!important` here.** `.module.floating` sets an explicit
+`display: flex`, which outranks the UA stylesheet's `[hidden] { display:
+none }` — without the override in `style.css`, the detail and upload panels
+are permanently visible even though `app.js` toggles the attribute correctly.
 
 ## Coordinate math
 

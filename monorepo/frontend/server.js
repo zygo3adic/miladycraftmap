@@ -19,16 +19,18 @@ app.get("/config.js", (req, res) => {
 
 app.get("/health", (req, res) => res.json({ ok: true }));
 
-const isTile = (filePath) =>
-  path.relative(PUBLIC_DIR, filePath).split(path.sep)[0] === "tiles";
+// Tiles and fonts are big and change rarely, so they keep a real cache
+// lifetime. The app shell is small and must not outlive a deploy — cached
+// HTML/JS meant a push could take an hour to reach anyone who'd already
+// visited, and made local changes look like they hadn't applied.
+const CACHED_DIRS = new Set(["tiles", "fonts"]);
+const isCacheable = (filePath) =>
+  CACHED_DIRS.has(path.relative(PUBLIC_DIR, filePath).split(path.sep)[0]);
 
-// Tiles are big and change rarely, so they keep a real cache lifetime. The
-// app shell is small and must not outlive a deploy — cached HTML/JS meant a
-// push could take an hour to reach anyone who'd already visited.
 app.use(express.static(PUBLIC_DIR, {
   maxAge: "1h",
   setHeaders: (res, filePath) => {
-    if (!isTile(filePath)) res.setHeader("Cache-Control", "no-store");
+    if (!isCacheable(filePath)) res.setHeader("Cache-Control", "no-store");
   },
 }));
 
