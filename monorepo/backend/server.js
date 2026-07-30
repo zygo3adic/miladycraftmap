@@ -1,0 +1,109 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import express from "express";
+import cors from "cors";
+import multer from "multer";
+import pg from "pg";
+
+const UPLOAD_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH ?? "./uploads";
+const PORT = process.env.PORT || 8080;
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+});
+
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS screenshots (
+    id          SERIAL PRIMARY KEY,
+    filename    TEXT NOT NULL,
+    x           INTEGER NOT NULL,
+    z           INTEGER NOT NULL,
+    caption     TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  )
+`);
+
+const ALLOWED = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, UPLOAD_DIR),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase() || ".png";
+      cb(null, `${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (!ALLOWED.has(file.mimetype)) {
+      return cb(new Error("Only PNG, JPEG or WebP images are accepted"));
+    }
+    cb(null, true);
+  },
+});
+
+const app = express();
+app.use(cors());
+
+// Serve the stored images straight off the volume.
+app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "30d" }));
+
+app.get("/health", (req, res) => res.json({ ok: true }));
+
+// Everything the map needs to place its markers.
+app.get("/screenshots", async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, filename, x, z, caption, created_at
+         FROM screenshots
+        ORDER BY created_at DESC`
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("GET /screenshots failed:", err);
+    res.status(500).json({ error: "Could not load screenshots" });
+  }
+});
+
+// multipart/form-data: image (file), x, z, caption
+app.post("/submit", upload.single("image"), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: "No image uploaded" });
+  }
+
+  const x = Number.parseInt(req.body.x, 10);
+  const z = Number.parseInt(req.body.z, 10);
+  const caption = (req.body.caption ?? "").toString().slice(0, 280).trim();
+
+  if (!Number.isInteger(x) || !Number.isInteger(z)) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(400).json({ error: "x and z must be whole numbers" });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO screenshots (filename, x, z, caption)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, filename, x, z, caption, created_at`,
+      [req.file.filename, x, z, caption || null]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    // Don't leave an orphan file on the volume if the insert failed.
+    fs.unlink(req.file.path, () => {});
+    console.error("POST /submit failed:", err);
+    res.status(500).json({ error: "Could not save submission" });
+  }
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(400).json({ error: err.message });
+});
+
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`backend listening on ${PORT}, storing images in ${UPLOAD_DIR}`);
+});
