@@ -151,6 +151,21 @@ let lastX = 0;
 let lastY = 0;
 let moved = 0;
 
+// Active pointers by id, for pinch-zoom (wheel covers desktop zoom; touch
+// devices have no wheel event, so multi-touch has to be tracked by hand).
+const pointers = new Map();
+let pinch = null; // snapshot taken when the 2nd finger lands
+
+function pointerMidpoint() {
+  const [a, b] = [...pointers.values()];
+  return [(a.x + b.x) / 2, (a.y + b.y) / 2];
+}
+
+function pointerDistance() {
+  const [a, b] = [...pointers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 // draggable=false and pointer-events:none on tile <img>s aren't enough to
 // stop the browser's native image drag-and-drop in every case (seen with
 // the full-map-sized backdrop tile), so cancel the gesture outright.
@@ -158,15 +173,35 @@ stage.addEventListener("dragstart", (e) => e.preventDefault());
 
 stage.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
-  moved = 0;
-  lastX = e.clientX;
-  lastY = e.clientY;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 2) {
+    // Second finger just landed — switch from panning to pinch-zoom.
+    dragging = false;
+    stage.classList.remove("dragging");
+    stage.setPointerCapture(e.pointerId);
+    const box = stage.getBoundingClientRect();
+    const [midX, midY] = pointerMidpoint();
+    pinch = {
+      dist: pointerDistance(),
+      scale0: scale,
+      panX0: panX,
+      panY0: panY,
+      midX: midX - box.left,
+      midY: midY - box.top,
+    };
+    return;
+  }
+  if (pointers.size > 2) return;
 
   // Capturing the pointer here (to support click-and-drag panning) would
   // redirect the click event a pin click depends on to #stage instead of
   // the pin, so leave pins alone and let their own click handler fire.
   if (e.target.closest(".pin")) return;
 
+  moved = 0;
+  lastX = e.clientX;
+  lastY = e.clientY;
   dragging = true;
   stage.classList.add("dragging");
   stage.setPointerCapture(e.pointerId);
@@ -184,6 +219,29 @@ stage.addEventListener("pointermove", (e) => {
     ghost.style.top = `${my}px`;
   }
 
+  if (pointers.has(e.pointerId)) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  if (pointers.size === 2 && pinch) {
+    const box = stage.getBoundingClientRect();
+    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, pinch.scale0 * (pointerDistance() / pinch.dist)));
+    const [midX, midY] = pointerMidpoint();
+    const mx = midX - box.left;
+    const my = midY - box.top;
+
+    // Keep the map point that was under the fingers at pinch-start pinned
+    // under wherever the fingers' midpoint has moved to since — same
+    // anchor trick as wheel-zoom, generalized to a moving anchor.
+    const mapX = (pinch.midX - pinch.panX0) / pinch.scale0;
+    const mapY = (pinch.midY - pinch.panY0) / pinch.scale0;
+    panX = mx - mapX * next;
+    panY = my - mapY * next;
+    scale = next;
+    applyTransform();
+    return;
+  }
+
   if (!dragging) return;
   const dx = e.clientX - lastX;
   const dy = e.clientY - lastY;
@@ -195,18 +253,39 @@ stage.addEventListener("pointermove", (e) => {
   applyTransform();
 });
 
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+
+  if (pointers.size === 1) {
+    // One finger left after a pinch — resume panning from here instead of
+    // jumping back to wherever the drag last tracked.
+    const [remaining] = pointers.values();
+    lastX = remaining.x;
+    lastY = remaining.y;
+    moved = 0;
+    dragging = true;
+    stage.classList.add("dragging");
+  } else if (pointers.size === 0) {
+    dragging = false;
+    stage.classList.remove("dragging");
+  }
+}
+
 stage.addEventListener("pointerup", (e) => {
-  dragging = false;
-  stage.classList.remove("dragging");
+  const wasTap = pointers.size === 1 && moved < 4 && picking;
+  endPointer(e);
 
   // A click, not a drag.
-  if (moved < 4 && picking) {
+  if (wasTap) {
     const [wx, wz] = screenToWorld(e.clientX, e.clientY);
     fx.value = wx;
     fz.value = wz;
     setPicking(false);
   }
 });
+
+stage.addEventListener("pointercancel", endPointer);
 
 stage.addEventListener("wheel", (e) => {
   e.preventDefault();
