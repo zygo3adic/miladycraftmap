@@ -43,13 +43,23 @@ html, body {
   will-change: transform;
 }
 
-#map {
+#backdrop, #tiles {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+#backdrop { z-index: 0; }
+#tiles { z-index: 1; }
+
+.tile {
+  position: absolute;
   display: block;
   image-rendering: pixelated;
   user-select: none;
 }
 
-#pins { position: absolute; inset: 0; }
+#pins { position: absolute; top: 0; left: 0; z-index: 2; }
 
 .pin {
   position: absolute;

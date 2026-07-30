@@ -11,5 +11,8 @@ out/
 # Local stand-in for the Railway volume
 backend/uploads/
 
+# Source map render — too large for git, only the generated tiles/ are committed
+frontend/public/MAP.png
+
 .DS_Store
 *.log

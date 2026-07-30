@@ -5,10 +5,12 @@ const ORIGIN_Z = CFG.originZ || 0;
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
+const TILE_MARGIN = 1; // extra tiles to prefetch past the viewport edge
 
 const stage = document.getElementById("stage");
 const canvas = document.getElementById("canvas");
-const mapImg = document.getElementById("map");
+const backdrop = document.getElementById("backdrop");
+const tilesLayer = document.getElementById("tiles");
 const pinLayer = document.getElementById("pins");
 const ghost = document.getElementById("ghost");
 const mapError = document.getElementById("mapError");
@@ -37,6 +39,9 @@ let panY = 0;
 let picking = false;
 let openPin = null;
 
+let manifest = null; // {tileSize, levels, width, height, levelInfo:[{level,cols,rows,width,height}]}
+const renderedTiles = new Map(); // "z-x-y" -> <img>
+
 /* ---- coordinate conversion -------------------------------------------
    The map is 1:1, one pixel per block, so converting is pure offset:
    the world coordinate of the image's top-left pixel is the origin.   */
@@ -54,6 +59,86 @@ function applyTransform() {
   canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
   canvas.style.setProperty("--inv", 1 / scale);
   rzoom.textContent = scale.toFixed(2);
+  updateTiles();
+}
+
+/* ---- tile pyramid ------------------------------------------------------
+   At level z, one tile is 256 map pixels wide before zoom, 256*2^z after
+   (CLAUDE.md's "256 * 2^z map pixels"). We pick the level where a tile
+   pixel is about one screen pixel, then only render tiles touching the
+   viewport. The coarsest level (a single tile) stays as a backdrop. */
+
+function tileUrl(level, tx, ty) {
+  return `/tiles/${level}/${tx}_${ty}.webp`;
+}
+
+function tileLevelForScale(s) {
+  const z = Math.round(Math.log2(1 / s));
+  return Math.min(manifest.levels - 1, Math.max(0, z));
+}
+
+function renderBackdrop() {
+  const level = manifest.levels - 1;
+  const info = manifest.levelInfo[level];
+  const span = manifest.tileSize * 2 ** level;
+  for (let ty = 0; ty < info.rows; ty++) {
+    for (let tx = 0; tx < info.cols; tx++) {
+      const img = document.createElement("img");
+      img.className = "tile";
+      img.draggable = false;
+      img.src = tileUrl(level, tx, ty);
+      img.style.left = `${tx * span}px`;
+      img.style.top = `${ty * span}px`;
+      img.style.width = `${span}px`;
+      img.style.height = `${span}px`;
+      backdrop.appendChild(img);
+    }
+  }
+}
+
+function updateTiles() {
+  if (!manifest) return;
+
+  const level = tileLevelForScale(scale);
+  const info = manifest.levelInfo[level];
+  const span = manifest.tileSize * 2 ** level;
+
+  const mapXMin = -panX / scale;
+  const mapXMax = (stage.clientWidth - panX) / scale;
+  const mapYMin = -panY / scale;
+  const mapYMax = (stage.clientHeight - panY) / scale;
+
+  const txMin = Math.max(0, Math.floor(mapXMin / span) - TILE_MARGIN);
+  const txMax = Math.min(info.cols - 1, Math.floor(mapXMax / span) + TILE_MARGIN);
+  const tyMin = Math.max(0, Math.floor(mapYMin / span) - TILE_MARGIN);
+  const tyMax = Math.min(info.rows - 1, Math.floor(mapYMax / span) + TILE_MARGIN);
+
+  const needed = new Set();
+  for (let ty = tyMin; ty <= tyMax; ty++) {
+    for (let tx = txMin; tx <= txMax; tx++) {
+      const key = `${level}-${tx}-${ty}`;
+      needed.add(key);
+      if (!renderedTiles.has(key)) {
+        const img = document.createElement("img");
+        img.className = "tile";
+        img.draggable = false;
+        img.src = tileUrl(level, tx, ty);
+        img.style.left = `${tx * span}px`;
+        img.style.top = `${ty * span}px`;
+        img.style.width = `${span}px`;
+        img.style.height = `${span}px`;
+        tilesLayer.appendChild(img);
+        renderedTiles.set(key, img);
+      }
+    }
+  }
+
+  for (const [key, img] of renderedTiles) {
+    if (!needed.has(key)) {
+      img.remove();
+      renderedTiles.delete(key);
+    }
+  }
 }
 
 /* ---- pan and zoom ---------------------------------------------------- */
@@ -244,22 +329,32 @@ async function load() {
 }
 
 function fitMap() {
-  const w = mapImg.naturalWidth;
-  const h = mapImg.naturalHeight;
-  if (!w || !h) return;
+  const w = manifest.width;
+  const h = manifest.height;
   pinLayer.style.width = `${w}px`;
   pinLayer.style.height = `${h}px`;
+  tilesLayer.style.width = `${w}px`;
+  tilesLayer.style.height = `${h}px`;
+  backdrop.style.width = `${w}px`;
+  backdrop.style.height = `${h}px`;
   scale = Math.min(stage.clientWidth / w, stage.clientHeight / h, 1);
   panX = (stage.clientWidth - w * scale) / 2;
   panY = (stage.clientHeight - h * scale) / 2;
   applyTransform();
 }
 
-mapImg.addEventListener("load", fitMap);
-mapImg.addEventListener("error", () => {
-  mapError.hidden = false;
-  applyTransform();
-});
-mapImg.src = CFG.mapImage || "/map.png";
+async function loadManifest() {
+  try {
+    const res = await fetch("/tiles/manifest.json");
+    if (!res.ok) throw new Error(String(res.status));
+    manifest = await res.json();
+    renderBackdrop();
+    fitMap();
+  } catch (err) {
+    console.error("Could not load map tiles:", err);
+    mapError.hidden = false;
+  }
+}
 
+loadManifest();
 load();

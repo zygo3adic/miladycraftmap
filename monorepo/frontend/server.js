@@ -10,7 +10,6 @@ const PUBLIC_DIR = path.join(import.meta.dirname, "public");
 app.get("/config.js", (req, res) => {
   const config = {
     apiUrl: (process.env.API_URL || "").replace(/\/+$/, ""),
-    mapImage: process.env.MAP_IMAGE || "/map.png",
     originX: Number.parseInt(process.env.MAP_ORIGIN_X ?? "0", 10) || 0,
     originZ: Number.parseInt(process.env.MAP_ORIGIN_Z ?? "0", 10) || 0,
   };

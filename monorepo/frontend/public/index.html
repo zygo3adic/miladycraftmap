@@ -14,14 +14,15 @@
 
 <main id="stage" aria-label="World map">
   <div id="canvas">
-    <img id="map" alt="World map" draggable="false">
+    <div id="backdrop" aria-hidden="true"></div>
+    <div id="tiles" aria-hidden="true"></div>
     <div id="pins"></div>
     <div id="ghost" hidden aria-hidden="true"></div>
   </div>
 
   <p id="mapError" hidden>
-    No map image found. Put your map at <code>public/map.png</code>, or set
-    <code>MAP_IMAGE</code> to its URL.
+    No map tiles found. Run <code>make-tiles.py</code> against the source
+    render and commit its output under <code>public/tiles/</code>.
   </p>
 </main>
 
