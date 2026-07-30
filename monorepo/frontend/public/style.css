@@ -133,6 +133,32 @@ html, body {
   color: var(--ink-dim);
 }
 
+#layerSwitch {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  display: flex;
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(24, 32, 43, 0.92);
+  backdrop-filter: blur(6px);
+}
+.layerBtn {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--ink-dim);
+  background: transparent;
+  border-radius: 5px;
+}
+.layerBtn:hover { color: var(--ink); background: var(--panel-2); filter: none; }
+.layerBtn[aria-pressed="true"] {
+  color: #14100A;
+  background: var(--pin);
+}
+.layerBtn:disabled { opacity: 0.6; cursor: default; }
+
 #readout {
   position: absolute;
   bottom: 12px;

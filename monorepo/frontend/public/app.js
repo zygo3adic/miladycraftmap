@@ -14,6 +14,7 @@ const tilesLayer = document.getElementById("tiles");
 const pinLayer = document.getElementById("pins");
 const ghost = document.getElementById("ghost");
 const mapError = document.getElementById("mapError");
+const layerSwitch = document.getElementById("layerSwitch");
 const countEl = document.getElementById("count");
 const rx = document.getElementById("rx");
 const rz = document.getElementById("rz");
@@ -42,7 +43,17 @@ let picking = false;
 let openPin = null;
 let openShot = null;
 
+/* Each layer is its own tile pyramid under tiles/<id>/, all rendered from
+   the same world bounds so switching never moves the view. Adding one is
+   a line here plus a make-tiles.py run. */
+const LAYERS = [
+  { id: "default", label: "Day" },
+  { id: "night", label: "Night" },
+];
+
+let layer = LAYERS[0].id;
 let manifest = null; // {tileSize, levels, width, height, levelInfo:[{level,cols,rows,width,height}]}
+const manifests = new Map(); // layer id -> manifest
 const renderedTiles = new Map(); // "z-x-y" -> <img>
 
 /* ---- coordinate conversion -------------------------------------------
@@ -72,7 +83,7 @@ function applyTransform() {
    viewport. The coarsest level (a single tile) stays as a backdrop. */
 
 function tileUrl(level, tx, ty) {
-  return `/tiles/${level}/${tx}_${ty}.webp`;
+  return `/tiles/${layer}/${level}/${tx}_${ty}.webp`;
 }
 
 function tileLevelForScale(s) {
@@ -81,6 +92,7 @@ function tileLevelForScale(s) {
 }
 
 function renderBackdrop() {
+  backdrop.replaceChildren();
   const level = manifest.levels - 1;
   const info = manifest.levelInfo[level];
   const span = manifest.tileSize * 2 ** level;
@@ -498,18 +510,76 @@ function fitMap() {
   applyTransform();
 }
 
-async function loadManifest() {
-  try {
-    const res = await fetch("/tiles/manifest.json");
-    if (!res.ok) throw new Error(String(res.status));
-    manifest = await res.json();
-    renderBackdrop();
-    fitMap();
-  } catch (err) {
-    console.error("Could not load map tiles:", err);
-    mapError.hidden = false;
+/* ---- layers ---------------------------------------------------------- */
+
+// Throws if the layer's tiles aren't there, leaving the current one up.
+async function setLayer(id, { fit = false } = {}) {
+  let m = manifests.get(id);
+  if (!m) {
+    const res = await fetch(`/tiles/${id}/manifest.json`);
+    if (!res.ok) throw new Error(`manifest ${res.status}`);
+    m = await res.json();
+    manifests.set(id, m);
+  }
+
+  layer = id;
+  manifest = m;
+  localStorage.setItem("mapLayer", id);
+
+  for (const img of renderedTiles.values()) img.remove();
+  renderedTiles.clear();
+  renderBackdrop();
+
+  // Switching keeps the current view; only the first load frames the map.
+  if (fit) fitMap();
+  else applyTransform();
+}
+
+function renderLayerSwitch() {
+  layerSwitch.replaceChildren();
+  for (const l of LAYERS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "layerBtn";
+    btn.textContent = l.label;
+    btn.setAttribute("aria-pressed", String(l.id === layer));
+    btn.addEventListener("click", async () => {
+      if (l.id === layer) return;
+      btn.disabled = true;
+      try {
+        await setLayer(l.id);
+        renderLayerSwitch();
+      } catch (err) {
+        console.error(`Could not load the ${l.label} layer:`, err);
+        btn.disabled = false;
+      }
+    });
+    layerSwitch.appendChild(btn);
   }
 }
 
-loadManifest();
+async function start() {
+  const saved = localStorage.getItem("mapLayer");
+  const wanted = LAYERS.some((l) => l.id === saved) ? saved : LAYERS[0].id;
+  try {
+    await setLayer(wanted, { fit: true });
+  } catch (err) {
+    console.error(`Could not load the ${wanted} layer:`, err);
+    if (wanted === LAYERS[0].id) {
+      mapError.hidden = false;
+      return;
+    }
+    // A stale saved preference shouldn't leave the map blank.
+    try {
+      await setLayer(LAYERS[0].id, { fit: true });
+    } catch (err2) {
+      console.error("Could not load map tiles:", err2);
+      mapError.hidden = false;
+      return;
+    }
+  }
+  renderLayerSwitch();
+}
+
+start();
 load();
