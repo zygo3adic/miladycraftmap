@@ -23,11 +23,13 @@ const detail = document.getElementById("detail");
 const detailImg = document.getElementById("detailImg");
 const detailCaption = document.getElementById("detailCaption");
 const detailCoords = document.getElementById("detailCoords");
+const deleteBtn = document.getElementById("deleteBtn");
 
 const form = document.getElementById("form");
 const fileInput = document.getElementById("file");
 const fx = document.getElementById("fx");
 const fz = document.getElementById("fz");
+const coordHint = document.getElementById("coordHint");
 const captionInput = document.getElementById("caption");
 const pickBtn = document.getElementById("pickBtn");
 const submitBtn = document.getElementById("submitBtn");
@@ -38,6 +40,7 @@ let panX = 0;
 let panY = 0;
 let picking = false;
 let openPin = null;
+let openShot = null;
 
 let manifest = null; // {tileSize, levels, width, height, levelInfo:[{level,cols,rows,width,height}]}
 const renderedTiles = new Map(); // "z-x-y" -> <img>
@@ -241,6 +244,7 @@ function renderPins(shots) {
 function showDetail(shot, pin) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
   openPin = pin;
+  openShot = shot;
   pin.setAttribute("aria-expanded", "true");
 
   detailImg.src = imageUrl(shot.filename);
@@ -256,6 +260,39 @@ document.getElementById("detailClose").addEventListener("click", () => {
   detail.hidden = true;
   if (openPin) openPin.setAttribute("aria-expanded", "false");
   openPin = null;
+  openShot = null;
+});
+
+/* ---- admin delete ------------------------------------------------------ */
+
+deleteBtn.addEventListener("click", async () => {
+  if (!openShot) return;
+  if (!confirm("Delete this screenshot? This can't be undone.")) return;
+
+  const cached = localStorage.getItem("adminToken") || "";
+  const token = prompt("Admin token:", cached);
+  if (token === null) return;
+  localStorage.setItem("adminToken", token);
+
+  deleteBtn.disabled = true;
+  try {
+    const res = await fetch(`${API}/screenshots/${openShot.id}`, {
+      method: "DELETE",
+      headers: { "x-admin-token": token },
+    });
+    if (res.status === 401) throw new Error("Wrong admin token.");
+    if (!res.ok) throw new Error(`Delete failed (${res.status})`);
+
+    detail.hidden = true;
+    if (openPin) openPin.setAttribute("aria-expanded", "false");
+    openPin = null;
+    openShot = null;
+    await load();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    deleteBtn.disabled = false;
+  }
 });
 
 /* ---- submission ------------------------------------------------------ */
@@ -279,6 +316,34 @@ document.getElementById("formClose").addEventListener("click", () => {
 });
 
 pickBtn.addEventListener("click", () => setPicking(!picking));
+
+/* ---- ScreenshotSettings filename parsing --------------------------------
+   Players set the mod's naming scheme to <player>_<datetime>_<x>_<y>_<z>.
+   Minecraft's own <datetime> format (e.g. 2026-07-30_14.11.05) has an
+   underscore in it too, so rather than assume a fixed segment count we
+   just take the last three underscore-separated integers as x, y, z (we
+   only need x and z — the map has no use for altitude). */
+
+function coordsFromFilename(name) {
+  const stem = name.replace(/\.[^.]+$/, "");
+  const parts = stem.split("_").slice(-3);
+  if (parts.length < 3 || !parts.every((p) => /^-?\d+$/.test(p))) return null;
+  const [x, , z] = parts;
+  return { x: Number.parseInt(x, 10), z: Number.parseInt(z, 10) };
+}
+
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files?.[0];
+  const coords = file && coordsFromFilename(file.name);
+  if (coords) {
+    fx.value = coords.x;
+    fz.value = coords.z;
+    coordHint.textContent = `Filled in from filename: X ${coords.x}, Z ${coords.z}`;
+    coordHint.hidden = false;
+  } else {
+    coordHint.hidden = true;
+  }
+});
 
 function say(text, kind) {
   formMsg.textContent = text;

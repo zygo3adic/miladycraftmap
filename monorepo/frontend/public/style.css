@@ -198,6 +198,15 @@ button.close {
 }
 button.close:hover { color: var(--ink); filter: none; }
 
+button.danger {
+  width: 100%;
+  margin-top: 14px;
+  color: var(--danger);
+  background: transparent;
+  border: 1px solid var(--danger);
+}
+button.danger:hover { color: #14100A; background: var(--danger); filter: none; }
+
 #detail, #form {
   position: absolute;
   top: 12px;
@@ -264,6 +273,10 @@ button.close:hover { color: var(--ink); filter: none; }
   gap: 10px;
 }
 #form .row span { flex: 1; }
+#coordHint {
+  margin: 6px 0 0;
+  color: var(--accent);
+}
 #form #pickBtn, #form #submitBtn {
   width: 100%;
   margin-top: 12px;

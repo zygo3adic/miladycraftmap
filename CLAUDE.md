@@ -91,6 +91,22 @@ the script rather than editing it.
   framework. This was chosen to keep the stack the same on both sides.
 - Tiles are committed to git rather than uploaded to the volume, so deploys stay
   a single `git push`.
+- `MAP_ORIGIN_X` / `MAP_ORIGIN_Z` are `-5680` / `-5680` — the world coordinates
+  of the top-left pixel of the map render, read off the F3 debug screen. Set on
+  the **frontend** service in the Railway dashboard, not in code.
+- Deleting a screenshot requires a shared `ADMIN_TOKEN`, checked against the
+  `x-admin-token` header on `DELETE /screenshots/:id` (`backend/server.js`).
+  There's no user-account system, so this is deliberately just a shared
+  secret, not per-user auth. The frontend prompts for it and caches it in
+  `localStorage`. Unset `ADMIN_TOKEN` disables deleting entirely (fails
+  closed) — it must be set on the **backend** service in Railway.
+- Players are asked to set the
+  [ScreenshotSettings](https://modrinth.com/mod/screenshotsettings) mod's
+  naming scheme to `<player>_<datetime>_<x>_<y>_<z>`. The upload form parses
+  the **last three underscore-separated integers** in the chosen filename as
+  x, y, z and auto-fills X/Z (`coordsFromFilename` in `app.js`) — it doesn't
+  assume a fixed segment count, since Minecraft's own `<datetime>` format
+  (e.g. `2026-07-30_14.11.05`) contains an underscore too.
 
 ## Working with the user
 
@@ -100,8 +116,8 @@ over describing it. They're on Windows; the repo is at `F:\monorepo`.
 
 ## Open
 
-- `MAP_ORIGIN_X` / `MAP_ORIGIN_Z` not yet determined — nothing places pins
-  correctly until these are known.
-- Tiles not yet generated or committed.
-- No submission moderation. Anyone who can reach `POST /submit` can add a pin,
-  and there's no delete route. Worth addressing before sharing the URL widely.
+- No submission moderation beyond deletion. Anyone who can reach `POST
+  /submit` can still add a pin — deleting is now possible (admin-token
+  gated), but there's nothing stopping spam from arriving in the first
+  place. Worth a rate limit or upload review step before sharing the URL
+  widely.

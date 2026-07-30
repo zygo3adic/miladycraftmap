@@ -8,6 +8,14 @@ import pg from "pg";
 
 const UPLOAD_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH ?? "./uploads";
 const PORT = process.env.PORT || 8080;
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? "";
+
+function isAdmin(req) {
+  const given = Buffer.from(req.get("x-admin-token") ?? "");
+  const expected = Buffer.from(ADMIN_TOKEN);
+  if (!ADMIN_TOKEN || given.length !== expected.length) return false;
+  return crypto.timingSafeEqual(given, expected);
+}
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -96,6 +104,32 @@ app.post("/submit", upload.single("image"), async (req, res) => {
     fs.unlink(req.file.path, () => {});
     console.error("POST /submit failed:", err);
     res.status(500).json({ error: "Could not save submission" });
+  }
+});
+
+app.delete("/screenshots/:id", async (req, res) => {
+  if (!isAdmin(req)) {
+    return res.status(401).json({ error: "Invalid admin token" });
+  }
+
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ error: "Invalid id" });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `DELETE FROM screenshots WHERE id = $1 RETURNING filename`,
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    fs.unlink(path.join(UPLOAD_DIR, rows[0].filename), () => {});
+    res.status(204).end();
+  } catch (err) {
+    console.error("DELETE /screenshots/:id failed:", err);
+    res.status(500).json({ error: "Could not delete screenshot" });
   }
 });
 
