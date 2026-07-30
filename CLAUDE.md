@@ -144,6 +144,22 @@ committed.
   x, y, z and auto-fills X/Z (`coordsFromFilename` in `app.js`) — it doesn't
   assume a fixed segment count, since Minecraft's own `<datetime>` format
   (e.g. `2026-07-30_14.11.05`) contains an underscore too.
+- `screenshots.taken_at` is when the shot was taken, parsed out of the
+  filename (`takenAtFromFilename`); `created_at` is when it was uploaded.
+  The two parsers are independent on purpose — a stock, unconfigured
+  `2026-07-30_14.11.05.png` yields a date but no coordinates, which is the
+  common case, and the mod scheme yields both.
+- `taken_at` is `TIMESTAMP`, **not** `TIMESTAMPTZ`. Minecraft writes the
+  player's wall clock with no zone, so none is inferred; the user decided
+  precision here doesn't matter. The driver's `timestamp` parser is
+  overridden in `backend/server.js` to return the raw string, because the
+  default builds a `Date` using the container's zone and would shift it.
+  Nothing is stored per-upload beyond that, so don't present it as an
+  absolute instant or compare it across players' zones.
+- An unparseable `taken_at` is stored as NULL rather than rejecting the
+  upload — it's derived from a filename the site doesn't control, so it must
+  never be the reason a submission fails. Any future sort wants
+  `COALESCE(taken_at, created_at)`, since old rows and unnamed files have none.
 
 ## Working with the user
 

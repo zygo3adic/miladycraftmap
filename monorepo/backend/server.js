@@ -19,6 +19,12 @@ function isAdmin(req) {
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+// Hand back `timestamp` exactly as stored instead of letting the driver build
+// a Date from it — that conversion assumes the container's zone and would
+// shift the wall clock we deliberately recorded without one. Only affects
+// `timestamp`; `timestamptz` (created_at) still becomes a Date as usual.
+pg.types.setTypeParser(pg.types.builtins.TIMESTAMP, (value) => value);
+
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
 });
@@ -32,6 +38,20 @@ await pool.query(`
     caption     TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
   )
+`);
+
+// When the screenshot itself was taken, read off the filename — distinct from
+// created_at, which is when it was uploaded here. Nullable: plenty of
+// filenames won't have a readable timestamp.
+//
+// Deliberately TIMESTAMP, not TIMESTAMPTZ: Minecraft's filename records the
+// player's wall clock with no zone, so there's no offset to apply and none
+// is invented. Good enough to sort and display by; not a precise instant.
+//
+// Added separately because the table already exists in production, where
+// CREATE TABLE IF NOT EXISTS is a no-op that would skip a new column.
+await pool.query(`
+  ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS taken_at TIMESTAMP
 `);
 
 const ALLOWED = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -65,7 +85,7 @@ app.get("/health", (req, res) => res.json({ ok: true }));
 app.get("/screenshots", async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, filename, x, z, caption, created_at
+      `SELECT id, filename, x, z, caption, created_at, taken_at
          FROM screenshots
         ORDER BY created_at DESC`
     );
@@ -76,7 +96,12 @@ app.get("/screenshots", async (req, res) => {
   }
 });
 
-// multipart/form-data: image (file), x, z, caption
+// "2026-07-30 14:11:05" — what the frontend reads out of a filename. Anything
+// else is dropped rather than rejected: the date is a nice-to-have derived
+// from a filename we don't control, so it must never block an upload.
+const TAKEN_AT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+// multipart/form-data: image (file), x, z, caption, taken_at
 app.post("/submit", upload.single("image"), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: "No image uploaded" });
@@ -85,6 +110,8 @@ app.post("/submit", upload.single("image"), async (req, res) => {
   const x = Number.parseInt(req.body.x, 10);
   const z = Number.parseInt(req.body.z, 10);
   const caption = (req.body.caption ?? "").toString().slice(0, 280).trim();
+  const takenRaw = (req.body.taken_at ?? "").toString().trim();
+  const takenAt = TAKEN_AT.test(takenRaw) ? takenRaw : null;
 
   if (!Number.isInteger(x) || !Number.isInteger(z)) {
     fs.unlink(req.file.path, () => {});
@@ -93,10 +120,10 @@ app.post("/submit", upload.single("image"), async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `INSERT INTO screenshots (filename, x, z, caption)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, filename, x, z, caption, created_at`,
-      [req.file.filename, x, z, caption || null]
+      `INSERT INTO screenshots (filename, x, z, caption, taken_at)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, filename, x, z, caption, created_at, taken_at`,
+      [req.file.filename, x, z, caption || null, takenAt]
     );
     res.status(201).json(rows[0]);
   } catch (err) {

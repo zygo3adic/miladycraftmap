@@ -24,6 +24,7 @@ const detail = document.getElementById("detail");
 const detailImg = document.getElementById("detailImg");
 const detailCaption = document.getElementById("detailCaption");
 const detailCoords = document.getElementById("detailCoords");
+const detailTaken = document.getElementById("detailTaken");
 const deleteBtn = document.getElementById("deleteBtn");
 
 const form = document.getElementById("form");
@@ -410,6 +411,10 @@ function showDetail(shot, pin) {
   detailCaption.textContent = shot.caption || "";
   detailCaption.hidden = !shot.caption;
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
+  // Arrives as the stored wall clock, "2026-07-30 14:11:05" — trim the seconds.
+  const taken = (shot.taken_at || "").replace("T", " ").slice(0, 16);
+  detailTaken.textContent = taken ? `Taken ${taken}` : "";
+  detailTaken.hidden = !taken;
   detail.hidden = false;
   form.hidden = true;
 }
@@ -490,17 +495,52 @@ function coordsFromFilename(name) {
   return { x: Number.parseInt(x, 10), z: Number.parseInt(z, 10) };
 }
 
+/* The <datetime> part is Minecraft's own format, so it's there whether or not
+   the player ever configured the mod — a stock 2026-07-30_14.11.05.png still
+   gives us a date even though it has no coordinates. Matched anywhere in the
+   name rather than at a fixed position, for the same reason as above.
+
+   No timezone is recorded or inferred: this is the wall clock the player saw,
+   stored and shown as-is. */
+
+const TAKEN_AT_RE = /(\d{4})-(\d{2})-(\d{2})_(\d{2})\.(\d{2})\.(\d{2})/;
+
+function takenAtFromFilename(name) {
+  const m = name.match(TAKEN_AT_RE);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, s] = m;
+
+  // The pattern alone would accept 2026-02-30 or hour 24, both of which a
+  // Date silently rolls forward, so confirm the parts survive a round trip.
+  const probe = new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}`);
+  if (
+    Number.isNaN(probe.getTime()) ||
+    probe.getMonth() + 1 !== Number(mo) ||
+    probe.getDate() !== Number(d) ||
+    probe.getHours() !== Number(h)
+  ) {
+    return null;
+  }
+  return `${y}-${mo}-${d} ${h}:${mi}:${s}`;
+}
+
+let takenAt = null;
+
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
   const coords = file && coordsFromFilename(file.name);
+  takenAt = file ? takenAtFromFilename(file.name) : null;
+
+  const found = [];
   if (coords) {
     fx.value = coords.x;
     fz.value = coords.z;
-    coordHint.textContent = `Filled in from filename: X ${coords.x}, Z ${coords.z}`;
-    coordHint.hidden = false;
-  } else {
-    coordHint.hidden = true;
+    found.push(`X ${coords.x}, Z ${coords.z}`);
   }
+  if (takenAt) found.push(`taken ${takenAt}`);
+
+  coordHint.textContent = found.length ? `From filename: ${found.join(" · ")}` : "";
+  coordHint.hidden = found.length === 0;
 });
 
 function say(text, kind) {
@@ -519,6 +559,7 @@ submitBtn.addEventListener("click", async () => {
   body.append("x", String(Number.parseInt(fx.value, 10)));
   body.append("z", String(Number.parseInt(fz.value, 10)));
   body.append("caption", captionInput.value);
+  if (takenAt) body.append("taken_at", takenAt);
 
   submitBtn.disabled = true;
   say("Uploading…");
@@ -530,6 +571,9 @@ submitBtn.addEventListener("click", async () => {
     say("Added to the map.", "ok");
     fileInput.value = "";
     captionInput.value = "";
+    // Clear alongside the file input, or the next upload inherits this date.
+    takenAt = null;
+    coordHint.hidden = true;
     await load();
   } catch (err) {
     say(err.message, "err");
