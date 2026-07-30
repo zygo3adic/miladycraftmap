@@ -31,6 +31,12 @@ change them, so don't assume a variable exists — check with the user.
 bind `0.0.0.0`. Binding to `localhost` produces a service that builds fine and
 then returns 502.
 
+**The app shell is served `no-store`; only tiles are cached.** `index.html`,
+`app.js`, `style.css` and `config.js` must not outlive a deploy — when they
+were cached for an hour like the tiles, a `git push` took up to an hour to
+reach anyone who had already loaded the site, and verifying a change locally
+needed a hard refresh. The split lives in `frontend/server.js` (`isTile`).
+
 **Never inline the database URL.** `DATABASE_URL` is set on Railway as the
 reference variable `${{Postgres.DATABASE_URL}}`, which resolves to the private
 internal address. The `proxy.rlwy.net` public address exists for connecting
