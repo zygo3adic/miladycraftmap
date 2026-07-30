@@ -27,7 +27,10 @@ const detailTaken = document.getElementById("detailTaken");
 const deleteBtn = document.getElementById("deleteBtn");
 
 const form = document.getElementById("form");
-const sideEmpty = document.getElementById("sideEmpty");
+const listPanel = document.getElementById("listPanel");
+const shotList = document.getElementById("shotList");
+const listEmpty = document.getElementById("listEmpty");
+const listCount = document.getElementById("listCount");
 const fileInput = document.getElementById("file");
 const fx = document.getElementById("fx");
 const fz = document.getElementById("fz");
@@ -43,6 +46,7 @@ let panY = 0;
 let picking = false;
 let openPin = null;
 let openShot = null;
+const pinsById = new Map(); // shot id -> pin button, so list rows can highlight it
 
 /* Each layer is its own tile pyramid under tiles/<id>/, all rendered from
    the same world bounds so switching never moves the view. Adding one is
@@ -496,6 +500,7 @@ function imageUrl(filename) {
 
 function renderPins(shots) {
   pinLayer.replaceChildren();
+  pinsById.clear();
   for (const shot of shots) {
     const [mx, my] = worldToMap(shot.x, shot.z);
     const pin = document.createElement("button");
@@ -511,15 +516,59 @@ function renderPins(shots) {
       showDetail(shot, pin);
     });
     pinLayer.appendChild(pin);
+    // So a list row can drive the same pin highlight a map click would.
+    pinsById.set(shot.id, pin);
   }
   countEl.textContent = `${shots.length} pinned`;
 }
 
+/* Newest post first; the backend already returns them in that order, so this
+   just renders as received. Dates are deliberately not shown — the ordering
+   carries that, and taken_at is being saved for a later feature. */
+function renderList(shots) {
+  shotList.replaceChildren();
+  listEmpty.hidden = shots.length > 0;
+  listCount.textContent = shots.length ? `${shots.length}` : "";
+
+  for (const shot of shots) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "shot-row";
+    row.addEventListener("click", () => showDetail(shot, pinsById.get(shot.id)));
+
+    const thumb = document.createElement("img");
+    thumb.className = "shot-thumb";
+    thumb.src = imageUrl(shot.filename);
+    thumb.alt = "";
+    thumb.draggable = false;
+    // Full-size images stood in for thumbnails; without this the whole list
+    // downloads at once. See CLAUDE.md — real thumbnails are the next step.
+    thumb.loading = "lazy";
+    thumb.decoding = "async";
+
+    const meta = document.createElement("span");
+    meta.className = "shot-meta";
+
+    const title = document.createElement("span");
+    title.className = "shot-title";
+    title.textContent = shot.caption || "Untitled";
+
+    const coords = document.createElement("span");
+    coords.className = "shot-sub mono";
+    coords.textContent = `X ${shot.x}  Z ${shot.z}`;
+
+    meta.append(title, coords);
+    row.append(thumb, meta);
+    shotList.appendChild(row);
+  }
+}
+
 function showDetail(shot, pin) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
-  openPin = pin;
+  openPin = pin || null;
   openShot = shot;
-  pin.setAttribute("aria-expanded", "true");
+  // Absent when opened from the list before pins have rendered.
+  if (pin) pin.setAttribute("aria-expanded", "true");
 
   detailImg.src = imageUrl(shot.filename);
   detailImg.alt = shot.caption || `Screenshot at ${shot.x}, ${shot.z}`;
@@ -534,12 +583,12 @@ function showDetail(shot, pin) {
 }
 
 /* The side column always holds exactly one module, so the split stays put
-   instead of the map resizing every time a panel opens. Pass null for the
-   placeholder. */
+   instead of the map resizing every time a panel opens. Pass null to fall back
+   to the list, which is the resting state. */
 function showPanel(which) {
   detail.hidden = which !== detail;
   form.hidden = which !== form;
-  sideEmpty.hidden = which !== null;
+  listPanel.hidden = which !== null;
 }
 
 function closeDetail() {
@@ -709,10 +758,14 @@ async function load() {
   try {
     const res = await fetch(`${API}/screenshots`);
     if (!res.ok) throw new Error(String(res.status));
-    renderPins(await res.json());
+    const shots = await res.json();
+    renderPins(shots);
+    renderList(shots);
   } catch (err) {
     console.error("Could not load screenshots:", err);
     countEl.textContent = "can't reach the API";
+    listEmpty.textContent = "Can't reach the API, so the list is unavailable.";
+    listEmpty.hidden = false;
   }
 }
 

@@ -79,11 +79,26 @@ coordinate readout).
 `#workspace` is a two-column grid — map left, screenshot right, deliberately
 equal. `grid-template-columns: 1fr 1fr` rather than flex, because `flex: 1 1 0`
 left the halves a couple of pixels apart through subpixel rounding. The right
-column holds `#detail`, `#form` and `#sideEmpty`, and **exactly one is visible
+column holds `#detail`, `#form` and `#listPanel`, and **exactly one is visible
 at a time** — route every change through `showPanel()` rather than setting
-`.hidden` directly. The placeholder exists so the split never changes width,
-which would resize the map and shift the view under the user. Below 900px the
-grid collapses to one column and the two stack.
+`.hidden` directly. Its resting state is `#listPanel`, so the column is never
+empty and the split never changes width, which would resize the map and shift
+the view under the user. Below 900px the grid collapses to one column and the
+two stack.
+
+`#listPanel` lists every pinned screenshot, newest submission first, and a row
+opens the same detail view a map pin does — `pinsById` maps a shot id back to
+its pin button so the row can highlight it on the map too.
+
+**The list deliberately shows no dates.** Ordering is by `created_at` —
+posting order, not `taken_at` — and the user is holding the taken date back
+for a later feature. Don't add a date column without asking.
+
+Rows use full-size uploads as thumbnails, sized down by CSS with
+`loading="lazy"`. That is fine at this scale but doesn't last: a Minecraft
+screenshot is megabytes, so a long list eventually means megabytes of
+downloads. Generating real thumbnails on upload (and backfilling existing
+ones) is the fix when it starts to hurt.
 
 Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
 text and `RemiliaWestern` for the wordmark, both taken from remistats.net.

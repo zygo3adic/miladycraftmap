@@ -85,9 +85,13 @@ app.get("/health", (req, res) => res.json({ ok: true }));
 app.get("/screenshots", async (req, res) => {
   try {
     const { rows } = await pool.query(
+      // Newest submission first — posting order, deliberately not taken_at.
+      // The list on the site reads as a feed of what's been added, so the
+      // order has to be one every row actually has; taken_at is null for old
+      // rows and for filenames with no readable date. id breaks ties.
       `SELECT id, filename, x, z, caption, created_at, taken_at
          FROM screenshots
-        ORDER BY created_at DESC`
+        ORDER BY created_at DESC, id DESC`
     );
     res.json(rows);
   } catch (err) {

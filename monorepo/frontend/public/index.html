@@ -101,13 +101,16 @@
         </div>
       </aside>
 
-      <div id="sideEmpty" class="module">
+      <div id="listPanel" class="module">
         <div class="module-header">
-          <h2 class="module-title">Screenshot</h2>
+          <h2 class="module-title">Screenshots</h2>
+          <span id="listCount" class="mono"></span>
         </div>
         <div class="module-body">
-          <p class="empty-hint">
-            Click a pin on the map to see the screenshot taken there.
+          <ul id="shotList"></ul>
+          <p id="listEmpty" class="empty-hint" hidden>
+            No screenshots pinned yet. Use <em>Pin a screenshot</em> to add the
+            first one.
           </p>
         </div>
       </div>
