@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiladyCraft map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<script src="/config.js"></script>
+</head>
+<body>
+
+<main id="stage" aria-label="World map">
+  <div id="canvas">
+    <img id="map" alt="World map" draggable="false">
+    <div id="pins"></div>
+    <div id="ghost" hidden aria-hidden="true"></div>
+  </div>
+
+  <p id="mapError" hidden>
+    No map image found. Put your map at <code>public/map.png</code>, or set
+    <code>MAP_IMAGE</code> to its URL.
+  </p>
+</main>
+
+<header id="bar">
+  <h1>MiladyCraft</h1>
+  <span id="count" aria-live="polite">—</span>
+  <button id="addBtn" type="button">Pin a screenshot</button>
+</header>
+
+<div id="readout" role="status" aria-live="off">
+  <span class="k">X</span><span id="rx" class="v">—</span>
+  <span class="k">Z</span><span id="rz" class="v">—</span>
+  <span class="k">zoom</span><span id="rzoom" class="v">1.00</span>
+</div>
+
+<aside id="detail" hidden>
+  <button class="close" id="detailClose" type="button" aria-label="Close">&times;</button>
+  <img id="detailImg" alt="">
+  <p id="detailCaption"></p>
+  <p id="detailCoords" class="mono"></p>
+</aside>
+
+<aside id="form" hidden>
+  <button class="close" id="formClose" type="button" aria-label="Close">&times;</button>
+  <h2>Pin a screenshot</h2>
+
+  <label for="file">Screenshot</label>
+  <input id="file" type="file" accept="image/png,image/jpeg,image/webp">
+
+  <div class="row">
+    <span>
+      <label for="fx">X</label>
+      <input id="fx" type="number" step="1" inputmode="numeric">
+    </span>
+    <span>
+      <label for="fz">Z</label>
+      <input id="fz" type="number" step="1" inputmode="numeric">
+    </span>
+  </div>
+
+  <button id="pickBtn" type="button" class="ghost">Pick location on map</button>
+
+  <label for="caption">Caption</label>
+  <input id="caption" type="text" maxlength="280" placeholder="Where is this?">
+
+  <button id="submitBtn" type="button">Add to map</button>
+  <p id="formMsg" hidden></p>
+</aside>
+
+<script src="/app.js"></script>
+</body>
+</html>

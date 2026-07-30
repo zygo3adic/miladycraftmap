@@ -1,0 +1,265 @@
+const CFG = window.CONFIG || {};
+const API = CFG.apiUrl || "";
+const ORIGIN_X = CFG.originX || 0;
+const ORIGIN_Z = CFG.originZ || 0;
+
+const MIN_SCALE = 0.05;
+const MAX_SCALE = 8;
+
+const stage = document.getElementById("stage");
+const canvas = document.getElementById("canvas");
+const mapImg = document.getElementById("map");
+const pinLayer = document.getElementById("pins");
+const ghost = document.getElementById("ghost");
+const mapError = document.getElementById("mapError");
+const countEl = document.getElementById("count");
+const rx = document.getElementById("rx");
+const rz = document.getElementById("rz");
+const rzoom = document.getElementById("rzoom");
+
+const detail = document.getElementById("detail");
+const detailImg = document.getElementById("detailImg");
+const detailCaption = document.getElementById("detailCaption");
+const detailCoords = document.getElementById("detailCoords");
+
+const form = document.getElementById("form");
+const fileInput = document.getElementById("file");
+const fx = document.getElementById("fx");
+const fz = document.getElementById("fz");
+const captionInput = document.getElementById("caption");
+const pickBtn = document.getElementById("pickBtn");
+const submitBtn = document.getElementById("submitBtn");
+const formMsg = document.getElementById("formMsg");
+
+let scale = 1;
+let panX = 0;
+let panY = 0;
+let picking = false;
+let openPin = null;
+
+/* ---- coordinate conversion -------------------------------------------
+   The map is 1:1, one pixel per block, so converting is pure offset:
+   the world coordinate of the image's top-left pixel is the origin.   */
+
+const worldToMap = (x, z) => [x - ORIGIN_X, z - ORIGIN_Z];
+
+function screenToWorld(clientX, clientY) {
+  const box = stage.getBoundingClientRect();
+  const mapX = (clientX - box.left - panX) / scale;
+  const mapY = (clientY - box.top - panY) / scale;
+  return [Math.round(mapX + ORIGIN_X), Math.round(mapY + ORIGIN_Z)];
+}
+
+function applyTransform() {
+  canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  canvas.style.setProperty("--inv", 1 / scale);
+  rzoom.textContent = scale.toFixed(2);
+}
+
+/* ---- pan and zoom ---------------------------------------------------- */
+
+let dragging = false;
+let lastX = 0;
+let lastY = 0;
+let moved = 0;
+
+stage.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  dragging = true;
+  moved = 0;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  stage.classList.add("dragging");
+  stage.setPointerCapture(e.pointerId);
+});
+
+stage.addEventListener("pointermove", (e) => {
+  const [wx, wz] = screenToWorld(e.clientX, e.clientY);
+  rx.textContent = wx;
+  rz.textContent = wz;
+
+  if (picking) {
+    const [mx, my] = worldToMap(wx, wz);
+    ghost.hidden = false;
+    ghost.style.left = `${mx}px`;
+    ghost.style.top = `${my}px`;
+  }
+
+  if (!dragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  panX += dx;
+  panY += dy;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  applyTransform();
+});
+
+stage.addEventListener("pointerup", (e) => {
+  dragging = false;
+  stage.classList.remove("dragging");
+
+  // A click, not a drag.
+  if (moved < 4 && picking) {
+    const [wx, wz] = screenToWorld(e.clientX, e.clientY);
+    fx.value = wx;
+    fz.value = wz;
+    setPicking(false);
+  }
+});
+
+stage.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const box = stage.getBoundingClientRect();
+  const cx = e.clientX - box.left;
+  const cy = e.clientY - box.top;
+
+  const factor = Math.exp(-e.deltaY * 0.0015);
+  const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * factor));
+  if (next === scale) return;
+
+  // Keep the point under the cursor pinned in place.
+  panX = cx - ((cx - panX) / scale) * next;
+  panY = cy - ((cy - panY) / scale) * next;
+  scale = next;
+  applyTransform();
+}, { passive: false });
+
+/* ---- pins ------------------------------------------------------------ */
+
+function imageUrl(filename) {
+  return `${API}/uploads/${encodeURIComponent(filename)}`;
+}
+
+function renderPins(shots) {
+  pinLayer.replaceChildren();
+  for (const shot of shots) {
+    const [mx, my] = worldToMap(shot.x, shot.z);
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "pin";
+    pin.style.left = `${mx}px`;
+    pin.style.top = `${my}px`;
+    pin.setAttribute("aria-expanded", "false");
+    pin.setAttribute("aria-label",
+      shot.caption ? `${shot.caption}, at ${shot.x}, ${shot.z}` : `Screenshot at ${shot.x}, ${shot.z}`);
+    pin.addEventListener("click", (e) => {
+      e.stopPropagation();
+      showDetail(shot, pin);
+    });
+    pinLayer.appendChild(pin);
+  }
+  countEl.textContent = `${shots.length} pinned`;
+}
+
+function showDetail(shot, pin) {
+  if (openPin) openPin.setAttribute("aria-expanded", "false");
+  openPin = pin;
+  pin.setAttribute("aria-expanded", "true");
+
+  detailImg.src = imageUrl(shot.filename);
+  detailImg.alt = shot.caption || `Screenshot at ${shot.x}, ${shot.z}`;
+  detailCaption.textContent = shot.caption || "";
+  detailCaption.hidden = !shot.caption;
+  detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
+  detail.hidden = false;
+  form.hidden = true;
+}
+
+document.getElementById("detailClose").addEventListener("click", () => {
+  detail.hidden = true;
+  if (openPin) openPin.setAttribute("aria-expanded", "false");
+  openPin = null;
+});
+
+/* ---- submission ------------------------------------------------------ */
+
+function setPicking(on) {
+  picking = on;
+  stage.classList.toggle("picking", on);
+  pickBtn.setAttribute("aria-pressed", String(on));
+  pickBtn.textContent = on ? "Click the map…" : "Pick location on map";
+  if (!on) ghost.hidden = true;
+}
+
+document.getElementById("addBtn").addEventListener("click", () => {
+  form.hidden = false;
+  detail.hidden = true;
+});
+
+document.getElementById("formClose").addEventListener("click", () => {
+  form.hidden = true;
+  setPicking(false);
+});
+
+pickBtn.addEventListener("click", () => setPicking(!picking));
+
+function say(text, kind) {
+  formMsg.textContent = text;
+  formMsg.className = kind || "";
+  formMsg.hidden = !text;
+}
+
+submitBtn.addEventListener("click", async () => {
+  const file = fileInput.files?.[0];
+  if (!file) return say("Choose a screenshot first.", "err");
+  if (fx.value === "" || fz.value === "") return say("Enter both X and Z.", "err");
+
+  const body = new FormData();
+  body.append("image", file);
+  body.append("x", String(Number.parseInt(fx.value, 10)));
+  body.append("z", String(Number.parseInt(fz.value, 10)));
+  body.append("caption", captionInput.value);
+
+  submitBtn.disabled = true;
+  say("Uploading…");
+  try {
+    const res = await fetch(`${API}/submit`, { method: "POST", body });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+
+    say("Added to the map.", "ok");
+    fileInput.value = "";
+    captionInput.value = "";
+    await load();
+  } catch (err) {
+    say(err.message, "err");
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+/* ---- startup -------------------------------------------------------- */
+
+async function load() {
+  try {
+    const res = await fetch(`${API}/screenshots`);
+    if (!res.ok) throw new Error(String(res.status));
+    renderPins(await res.json());
+  } catch (err) {
+    console.error("Could not load screenshots:", err);
+    countEl.textContent = "can't reach the API";
+  }
+}
+
+function fitMap() {
+  const w = mapImg.naturalWidth;
+  const h = mapImg.naturalHeight;
+  if (!w || !h) return;
+  pinLayer.style.width = `${w}px`;
+  pinLayer.style.height = `${h}px`;
+  scale = Math.min(stage.clientWidth / w, stage.clientHeight / h, 1);
+  panX = (stage.clientWidth - w * scale) / 2;
+  panY = (stage.clientHeight - h * scale) / 2;
+  applyTransform();
+}
+
+mapImg.addEventListener("load", fitMap);
+mapImg.addEventListener("error", () => {
+  mapError.hidden = false;
+  applyTransform();
+});
+mapImg.src = CFG.mapImage || "/map.png";
+
+load();
