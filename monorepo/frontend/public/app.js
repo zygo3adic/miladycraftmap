@@ -24,7 +24,9 @@ const detailImg = document.getElementById("detailImg");
 const detailCaption = document.getElementById("detailCaption");
 const detailCoords = document.getElementById("detailCoords");
 const detailTaken = document.getElementById("detailTaken");
-const deleteBtn = document.getElementById("deleteBtn");
+const showOnMapBtn = document.getElementById("showOnMapBtn");
+const nearby = document.getElementById("nearby");
+const nearbyList = document.getElementById("nearbyList");
 
 const form = document.getElementById("form");
 const detailEmpty = document.getElementById("detailEmpty");
@@ -594,7 +596,7 @@ function renderShot(i) {
     shotIndex = -1;
     openShot = null;
     detailEmpty.hidden = false;
-    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, deleteBtn]) {
+    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, showOnMapBtn, nearby]) {
       el.hidden = true;
     }
     return;
@@ -606,7 +608,7 @@ function renderShot(i) {
 
   detailEmpty.hidden = true;
   detailImg.hidden = false;
-  deleteBtn.hidden = false;
+  showOnMapBtn.hidden = false;
   detailCoords.hidden = false;
 
   // A pin exists for every shot, but only once renderPins has run.
@@ -629,6 +631,49 @@ function renderShot(i) {
   shotPos.textContent = `${shotIndex + 1} / ${shots.length}`;
   prevBtn.disabled = shotIndex === 0;
   nextBtn.disabled = shotIndex === shots.length - 1;
+
+  renderNearby(shot);
+}
+
+/* Closest few by straight-line distance in blocks, so the panel offers a way
+   through the map by place rather than only by posting order. No radius
+   limit: on a map this size a "nearest" that's far away is still the most
+   useful thing to offer, and the distance label says so honestly. */
+const NEARBY_MAX = 6;
+
+function renderNearby(shot) {
+  const others = shots
+    .filter((s) => s.id !== shot.id)
+    .map((s) => ({ shot: s, dist: Math.hypot(s.x - shot.x, s.z - shot.z) }))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, NEARBY_MAX);
+
+  nearbyList.replaceChildren();
+  nearby.hidden = others.length === 0;
+
+  for (const { shot: s, dist } of others) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "nearby-item";
+    item.title = s.caption || `Screenshot at ${s.x}, ${s.z}`;
+    item.addEventListener("click", () => showShot(shots.indexOf(s)));
+    item.addEventListener("pointerenter", () => preload(s));
+
+    const thumb = document.createElement("img");
+    thumb.className = "nearby-thumb";
+    thumb.src = imageUrl(s.filename);
+    thumb.alt = s.caption || `Screenshot at ${s.x}, ${s.z}`;
+    thumb.draggable = false;
+    thumb.loading = "lazy";
+    thumb.decoding = "async";
+
+    const label = document.createElement("span");
+    label.className = "nearby-dist mono";
+    label.textContent = `${Math.round(dist)}m`;
+
+    item.append(thumb, label);
+    nearbyList.appendChild(item);
+  }
 }
 
 function showShot(i) {
@@ -652,36 +697,26 @@ function showPanel(which) {
   form.hidden = which !== form;
 }
 
-/* ---- admin delete ------------------------------------------------------ */
+/* ---- show on map ------------------------------------------------------- */
 
-deleteBtn.addEventListener("click", async () => {
-  if (!openShot) return;
-  if (!confirm("Delete this screenshot? This can't be undone.")) return;
+/* The viewer and the map are independent, so stepping through screenshots can
+   leave you looking at a picture with no idea where it is. Centres the pin,
+   and zooms in if the view is wider than a neighbourhood — at the fully
+   zoomed-out end, centring alone would move almost nothing. */
+const SHOW_ON_MAP_SCALE = 1;
 
-  const cached = localStorage.getItem("adminToken") || "";
-  const token = prompt("Admin token:", cached);
-  if (token === null) return;
-  localStorage.setItem("adminToken", token);
+showOnMapBtn.addEventListener("click", () => {
+  if (!openShot || !manifest) return;
 
-  deleteBtn.disabled = true;
-  try {
-    const res = await fetch(`${API}/screenshots/${openShot.id}`, {
-      method: "DELETE",
-      headers: { "x-admin-token": token },
-    });
-    if (res.status === 401) throw new Error("Wrong admin token.");
-    if (!res.ok) throw new Error(`Delete failed (${res.status})`);
-
-    // load() re-renders the viewer; the deleted shot is gone, so it lands on
-    // whatever now occupies this position.
-    openShot = null;
-    await load();
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    deleteBtn.disabled = false;
-  }
+  scale = Math.max(scale, Math.min(MAX_SCALE, SHOW_ON_MAP_SCALE));
+  const [mx, my] = worldToMap(openShot.x, openShot.z);
+  panX = stage.clientWidth / 2 - mx * scale;
+  panY = stage.clientHeight / 2 - my * scale;
+  applyTransform(); // clamps both, so an edge pin stays inside the map
 });
+
+// Deleting is still available on the backend (DELETE /screenshots/:id, admin
+// token); only the button is gone for now.
 
 /* ---- submission ------------------------------------------------------ */
 

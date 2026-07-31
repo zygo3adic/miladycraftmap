@@ -74,7 +74,14 @@
           <p id="detailCaption"></p>
           <p id="detailCoords" class="mono"></p>
           <p id="detailTaken" class="mono" hidden></p>
-          <button id="deleteBtn" type="button" class="danger">Delete</button>
+
+          <button id="showOnMapBtn" type="button">Show on map</button>
+
+          <section id="nearby" hidden>
+            <h3 class="nearby-title">Nearby</h3>
+            <div id="nearbyList"></div>
+          </section>
+
           <p id="detailEmpty" class="empty-hint" hidden>
             No screenshots pinned yet. Use <em>Pin a screenshot</em> to add the
             first one.

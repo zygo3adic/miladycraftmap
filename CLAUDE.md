@@ -99,10 +99,27 @@ user. Use `showShot()` when something should also bring the viewer forward.
 to the same *position* when the current one is gone, so deleting lands on the
 next one along rather than jumping to the top.
 
+Below the image: **Show on map** centres the map on the current pin and zooms
+to `SHOW_ON_MAP_SCALE` if the view is wider than that, because at the fully
+zoomed-out end centring alone moves almost nothing. `applyTransform` still
+clamps, so an edge pin ends up as close to centre as the map allows.
+
+**Nearby** is the closest `NEARBY_MAX` shots by straight-line block distance,
+with no radius cut-off — on a map this size the nearest is worth offering even
+when it's far, and the distance label is honest about it. Thumbnails are
+full-size uploads scaled by CSS, capped at six with `loading="lazy"`; that cap
+is what keeps it affordable.
+
 **No dates are shown.** Ordering is by `created_at` — posting order, not
 `taken_at` — and the user is holding the taken date back for a later feature,
 so don't surface it in the viewer chrome without asking. (The detail panel's
 existing "Taken …" line predates that and is fine.)
+
+The **Delete button is removed from the UI for now**, but `DELETE
+/screenshots/:id` and `ADMIN_TOKEN` are untouched on the backend, and
+`button.danger` is still in the stylesheet — re-adding is a button plus its
+handler, not a feature rebuild. Deleting is currently only possible by calling
+the endpoint directly.
 
 Two textures are ported from the reference site: its **plus tile** on the page
 background (`#app::before`, 40px, 5% opacity — on a pseudo-element because a
