@@ -575,6 +575,8 @@ button.close:active { transform: none; box-shadow: none; }
   margin: 12px 0 6px;
   line-height: 1.6;
 }
+/* Muted so the placeholder doesn't read as a title someone actually chose. */
+#detailCaption.is-untitled { color: var(--text-muted); }
 .mono {
   margin: 0;
   font-family: var(--mono);

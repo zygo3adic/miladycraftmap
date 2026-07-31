@@ -594,6 +594,15 @@ function renderPins(shots) {
    Only updates the viewer's contents — it deliberately doesn't switch panels,
    so a reload triggered by a successful upload can't yank the form (and its
    "Added to the map." message) out from under the user. */
+
+/* Stand-ins for the two fields a submission can leave empty. Display only —
+   both columns stay NULL, so a screenshot someone actually captioned
+   "Untitled", or a player actually called Milady, is still distinguishable
+   from one we simply had nothing for, and either wording can change later
+   without rewriting anyone's rows. */
+const DEFAULT_CAPTION = "Untitled";
+const DEFAULT_PLAYER = "Milady";
+
 function renderShot(i) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
   openPin = null;
@@ -622,9 +631,12 @@ function renderShot(i) {
   if (openPin) openPin.setAttribute("aria-expanded", "true");
 
   detailImg.src = imageUrl(shot.filename);
+  // Alt text stays the coordinates rather than "Untitled" — a screen reader
+  // gets nothing from the placeholder, but the location is real information.
   detailImg.alt = shot.caption || `Screenshot at ${shot.x}, ${shot.z}`;
-  detailCaption.textContent = shot.caption || "";
-  detailCaption.hidden = !shot.caption;
+  detailCaption.textContent = shot.caption || DEFAULT_CAPTION;
+  detailCaption.classList.toggle("is-untitled", !shot.caption);
+  detailCaption.hidden = false;
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
   // Arrives as the stored wall clock, "2026-07-30 14:11:05" — trim the seconds.
   // The name is always shown, falling back to DEFAULT_PLAYER, so every
@@ -852,10 +864,6 @@ function playerFromFilename(name) {
   const prefix = name.slice(0, m.index).replace(/_$/, "");
   return PLAYER_RE.test(prefix) ? prefix : null;
 }
-
-// Shown when the filename carried no name. Only a display default — the row
-// stays NULL, so this can change without rewriting anyone's data.
-const DEFAULT_PLAYER = "Milady";
 
 let takenAt = null;
 let player = null;

@@ -339,6 +339,11 @@ committed.
   Milady indistinguishable from "we couldn't tell" the moment anything filters
   by name. The viewer always shows a credit: `Taken <date> by <name>`, or just
   `by <name>` when no date could be read.
+- `DEFAULT_CAPTION` ("Untitled") works the same way for a missing caption —
+  stored NULL, substituted at display, and rendered muted (`.is-untitled`) so
+  a screenshot someone genuinely captioned "Untitled" still looks different
+  from one that has no caption. The image's `alt` keeps the coordinates rather
+  than the placeholder, which tells a screen reader something real.
 - `screenshots.taken_at` is when the shot was taken, parsed out of the
   filename (`takenAtFromFilename`); `created_at` is when it was uploaded.
   The two parsers are independent on purpose — a stock, unconfigured
