@@ -131,11 +131,15 @@ is what keeps it affordable.
 so don't surface it in the viewer chrome without asking. (The detail panel's
 existing "Taken …" line predates that and is fine.)
 
-The **Delete button is removed from the UI for now**, but `DELETE
-/screenshots/:id` and `ADMIN_TOKEN` are untouched on the backend, and
-`button.danger` is still in the stylesheet — re-adding is a button plus its
-handler, not a feature rebuild. Deleting is currently only possible by calling
-the endpoint directly.
+**Deleting has no button — it's `Shift+Delete` (or `Shift+Backspace`) while
+the viewer is open on a screenshot.** The user is the only one who ever does
+this, so a permanent button was more UI weight than the action deserved.
+`deleteOpenShot()` and the `keydown` listener in `app.js` are the whole
+feature; `button.danger` is still in the stylesheet but unused. The shortcut
+is a no-op — not just hidden — whenever `#detail` isn't the visible panel,
+`openShot` is unset, or focus is in an `INPUT`/`TEXTAREA`/`SELECT`, so it can't
+collide with editing X/Z/caption or typing anywhere else on the page. Same
+`DELETE /screenshots/:id` + `ADMIN_TOKEN` flow as before underneath.
 
 Two textures are ported from the reference site: its **plus tile** on the page
 background (`#app::before`, 40px, 5% opacity — on a pseudo-element because a

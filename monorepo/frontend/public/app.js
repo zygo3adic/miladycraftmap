@@ -727,8 +727,47 @@ showOnMapBtn.addEventListener("click", () => {
   applyTransform(); // clamps both, so an edge pin stays inside the map
 });
 
-// Deleting is still available on the backend (DELETE /screenshots/:id, admin
-// token); only the button is gone for now.
+/* ---- admin delete (keyboard only) --------------------------------------
+   No button: the only person who ever does this is the site admin, so a
+   hidden shortcut avoids permanent UI weight for a single-user action.
+   Shift+Delete, or Shift+Backspace for keyboards with no dedicated Delete
+   key. Only fires with the viewer (not the upload form) open on an actual
+   screenshot, and never while focus is in a text field, so it can't collide
+   with editing X/Z/caption or typing anywhere else on the page. */
+
+async function deleteOpenShot() {
+  if (!openShot) return;
+  if (!confirm(`Delete this screenshot (X ${openShot.x}, Z ${openShot.z})? This can't be undone.`)) return;
+
+  const cached = localStorage.getItem("adminToken") || "";
+  const token = prompt("Admin token:", cached);
+  if (token === null) return;
+  localStorage.setItem("adminToken", token);
+
+  try {
+    const res = await fetch(`${API}/screenshots/${openShot.id}`, {
+      method: "DELETE",
+      headers: { "x-admin-token": token },
+    });
+    if (res.status === 401) throw new Error("Wrong admin token.");
+    if (!res.ok) throw new Error(`Delete failed (${res.status})`);
+
+    // load() re-renders the viewer; the deleted shot is gone, so it lands on
+    // whatever now occupies this position.
+    openShot = null;
+    await load();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!e.shiftKey || (e.key !== "Delete" && e.key !== "Backspace")) return;
+  if (detail.hidden || !openShot) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+  e.preventDefault();
+  deleteOpenShot();
+});
 
 /* ---- submission ------------------------------------------------------ */
 
