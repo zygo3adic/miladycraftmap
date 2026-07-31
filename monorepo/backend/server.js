@@ -5,6 +5,7 @@ import express from "express";
 import cors from "cors";
 import multer from "multer";
 import pg from "pg";
+import sharp from "sharp";
 
 const UPLOAD_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH ?? "./uploads";
 const PORT = process.env.PORT || 8080;
@@ -54,19 +55,44 @@ await pool.query(`
   ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS taken_at TIMESTAMP
 `);
 
-const ALLOWED = new Set(["image/png", "image/jpeg", "image/webp"]);
+/* The stored extension decides the Content-Type this origin later serves the
+   file with, so it must come from a type we accepted — never from the
+   uploaded name. Both are client-controlled: a file named "x.html" declared
+   as image/png passed the filter, was stored as .html, and came back out of
+   /uploads as text/html, which is arbitrary script on this domain. */
+const EXT_FOR_TYPE = new Map([
+  ["image/png", ".png"],
+  ["image/jpeg", ".jpg"],
+  ["image/webp", ".webp"],
+]);
+
+/* And the declared type is only a header, so it's checked against the file's
+   actual leading bytes below. Belt and braces: the extension alone closes the
+   XSS, this stops junk being stored as a valid-looking image. */
+function sniffImageType(head) {
+  if (head.length >= 4 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) {
+    return "image/png";
+  }
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (head.length >= 12 && head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  return null;
+}
 
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, UPLOAD_DIR),
     filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase() || ".png";
+      const ext = EXT_FOR_TYPE.get(file.mimetype) ?? ".png";
       cb(null, `${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`);
     },
   }),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!ALLOWED.has(file.mimetype)) {
+    if (!EXT_FOR_TYPE.has(file.mimetype)) {
       return cb(new Error("Only PNG, JPEG or WebP images are accepted"));
     }
     cb(null, true);
@@ -76,8 +102,67 @@ const upload = multer({
 const app = express();
 app.use(cors());
 
-// Serve the stored images straight off the volume.
-app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "30d" }));
+// Serve the stored images straight off the volume. Filenames are unique
+// forever, so the content behind one never changes — cache it as immutable.
+// nosniff so a browser can't second-guess the Content-Type we set.
+app.use("/uploads", express.static(UPLOAD_DIR, {
+  maxAge: "365d",
+  immutable: true,
+  setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+}));
+
+/* ---- thumbnails --------------------------------------------------------
+   Generated on first request rather than at upload, so the screenshots that
+   were already on the volume work without a backfill script, and a failed
+   generation is retried next time instead of leaving a permanent hole.
+   Written next to the original, so it survives restarts. */
+
+const THUMB_WIDTH = 400;
+
+// Only ever the names we generate. This is a user-supplied path segment, so
+// nothing that could climb out of the upload directory gets through.
+const STORED_NAME = /^\d+-[0-9a-f]{8}\.(png|jpe?g|webp)$/;
+
+const thumbsInFlight = new Map(); // name -> promise, so a burst generates once
+
+function thumbPathFor(name) {
+  return path.join(UPLOAD_DIR, `${name.replace(/\.[^.]+$/, "")}-thumb.webp`);
+}
+
+async function buildThumb(name) {
+  const thumbPath = thumbPathFor(name);
+  await sharp(path.join(UPLOAD_DIR, name))
+    .resize({ width: THUMB_WIDTH, withoutEnlargement: true })
+    .webp({ quality: 78 })
+    .toFile(thumbPath);
+  return thumbPath;
+}
+
+app.get("/thumbs/:name", async (req, res) => {
+  const { name } = req.params;
+  if (!STORED_NAME.test(name)) return res.status(400).end();
+  if (!fs.existsSync(path.join(UPLOAD_DIR, name))) return res.status(404).end();
+
+  // Same content forever for a given name, so it can be cached hard.
+  res.set("Cache-Control", "public, max-age=31536000, immutable");
+  res.set("X-Content-Type-Options", "nosniff");
+
+  const thumbPath = thumbPathFor(name);
+  if (fs.existsSync(thumbPath)) return res.sendFile(thumbPath);
+
+  try {
+    let pending = thumbsInFlight.get(name);
+    if (!pending) {
+      pending = buildThumb(name).finally(() => thumbsInFlight.delete(name));
+      thumbsInFlight.set(name, pending);
+    }
+    res.sendFile(await pending);
+  } catch (err) {
+    // Better a heavy image than a broken one — the original still displays.
+    console.error(`Could not thumbnail ${name}:`, err);
+    res.sendFile(path.join(UPLOAD_DIR, name));
+  }
+});
 
 app.get("/health", (req, res) => res.json({ ok: true }));
 
@@ -122,6 +207,20 @@ app.post("/submit", upload.single("image"), async (req, res) => {
     return res.status(400).json({ error: "x and z must be whole numbers" });
   }
 
+  // Multer only saw the declared type; check what actually landed on disk.
+  const head = Buffer.alloc(12);
+  try {
+    const fd = fs.openSync(req.file.path, "r");
+    fs.readSync(fd, head, 0, 12, 0);
+    fs.closeSync(fd);
+  } catch (err) {
+    console.error("Could not read uploaded file:", err);
+  }
+  if (sniffImageType(head) === null) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(400).json({ error: "That file isn't a PNG, JPEG or WebP image" });
+  }
+
   try {
     const { rows } = await pool.query(
       `INSERT INTO screenshots (filename, x, z, caption, taken_at)
@@ -157,6 +256,8 @@ app.delete("/screenshots/:id", async (req, res) => {
       return res.status(404).json({ error: "Not found" });
     }
     fs.unlink(path.join(UPLOAD_DIR, rows[0].filename), () => {});
+    // Generated lazily and never referenced again once the row is gone.
+    fs.unlink(thumbPathFor(rows[0].filename), () => {});
     res.status(204).end();
   } catch (err) {
     console.error("DELETE /screenshots/:id failed:", err);

@@ -45,6 +45,22 @@ reference variable `${{Postgres.DATABASE_URL}}`, which resolves to the private
 internal address. The `proxy.rlwy.net` public address exists for connecting
 from a laptop with a DB GUI — not for service-to-service traffic.
 
+**A stored upload's extension comes from its validated MIME type, never from
+the uploaded filename.** Both are client-controlled, and the extension decides
+the `Content-Type` the backend later serves the file with — a file named
+`x.html` declared as `image/png` used to be stored as `.html` and served as
+`text/html`, which is arbitrary script on the API's origin. The declared type
+is then checked against the file's leading bytes (`sniffImageType`), so the
+two have to agree. Don't reintroduce `path.extname(file.originalname)`.
+
+**Thumbnails are generated on first request, not at upload** (`GET
+/thumbs/:name`, `THUMB_WIDTH`), and written beside the original on the volume.
+Lazily because it needs no backfill for screenshots already uploaded, and a
+failed generation retries next time rather than leaving a permanent hole. The
+route only accepts names matching `STORED_NAME`, since that path segment comes
+from the client. Measured on a real 2560x1369 upload: 6.52MB to 8.9KB, so the
+six-thumbnail nearby strip went from ~39MB to ~53KB.
+
 **Image files go on the volume, not in the repo or the container.** The volume
 is attached to the backend at `/app/uploads`. Read the path from
 `RAILWAY_VOLUME_MOUNT_PATH` rather than hardcoding, so a remount doesn't

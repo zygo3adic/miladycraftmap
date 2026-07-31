@@ -541,6 +541,12 @@ function imageUrl(filename) {
   return `${API}/uploads/${encodeURIComponent(filename)}`;
 }
 
+// A downscaled copy for the nearby strip — the originals are megabytes each,
+// and six of them behind 90px thumbnails is most of a page load for nothing.
+function thumbUrl(filename) {
+  return `${API}/thumbs/${encodeURIComponent(filename)}`;
+}
+
 /* Warm the browser cache on hover so the image is usually decoded by the time
    it's actually asked for — these are full-size Minecraft screenshots, so
    fetching them only on click means watching them arrive. Hover only: nothing
@@ -661,11 +667,14 @@ function renderNearby(shot) {
 
     const thumb = document.createElement("img");
     thumb.className = "nearby-thumb";
-    thumb.src = imageUrl(s.filename);
+    thumb.src = thumbUrl(s.filename);
     thumb.alt = s.caption || `Screenshot at ${s.x}, ${s.z}`;
     thumb.draggable = false;
     thumb.loading = "lazy";
     thumb.decoding = "async";
+    // Heavy but correct beats broken, if the thumbnail can't be produced.
+    // `once` so a failing original can't loop.
+    thumb.addEventListener("error", () => { thumb.src = imageUrl(s.filename); }, { once: true });
 
     const label = document.createElement("span");
     label.className = "nearby-dist mono";
