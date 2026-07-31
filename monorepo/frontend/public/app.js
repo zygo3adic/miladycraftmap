@@ -627,9 +627,12 @@ function renderShot(i) {
   detailCaption.hidden = !shot.caption;
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
   // Arrives as the stored wall clock, "2026-07-30 14:11:05" — trim the seconds.
+  // The name is always shown, falling back to DEFAULT_PLAYER, so every
+  // screenshot carries a credit; the date only appears when we could read one.
   const taken = (shot.taken_at || "").replace("T", " ").slice(0, 16);
-  detailTaken.textContent = taken ? `Taken ${taken}` : "";
-  detailTaken.hidden = !taken;
+  const by = `by ${shot.player || DEFAULT_PLAYER}`;
+  detailTaken.textContent = taken ? `Taken ${taken} ${by}` : by;
+  detailTaken.hidden = false;
 
   // Pointless with one screenshot, so the whole row goes rather than sitting
   // there permanently disabled.
@@ -792,12 +795,37 @@ function takenAtFromFilename(name) {
   return `${y}-${mo}-${d} ${h}:${mi}:${s}`;
 }
 
+/* The datetime is the anchor for the name too: in <player>_<datetime>_<x>_<y>_<z>
+   everything before it is the player, and a stock screenshot starts *with* the
+   datetime, so "nothing before it" is exactly the no-name case. That beats
+   counting underscore segments, because Minecraft names may contain
+   underscores themselves (Some_Player) and so does the datetime.
+
+   Anything that doesn't look like a name — spaces, punctuation, too long — is
+   dropped rather than stored, so a hand-renamed "my base_2026-…" doesn't
+   invent a player. */
+
+const PLAYER_RE = /^[A-Za-z0-9_]{1,16}$/;
+
+function playerFromFilename(name) {
+  const m = name.match(TAKEN_AT_RE);
+  if (!m || m.index === 0) return null;
+  const prefix = name.slice(0, m.index).replace(/_$/, "");
+  return PLAYER_RE.test(prefix) ? prefix : null;
+}
+
+// Shown when the filename carried no name. Only a display default — the row
+// stays NULL, so this can change without rewriting anyone's data.
+const DEFAULT_PLAYER = "Milady";
+
 let takenAt = null;
+let player = null;
 
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
   const coords = file && coordsFromFilename(file.name);
   takenAt = file ? takenAtFromFilename(file.name) : null;
+  player = file ? playerFromFilename(file.name) : null;
 
   const found = [];
   if (coords) {
@@ -806,6 +834,8 @@ fileInput.addEventListener("change", () => {
     found.push(`X ${coords.x}, Z ${coords.z}`);
   }
   if (takenAt) found.push(`taken ${takenAt}`);
+  // Named either way, so the credit is never a surprise after posting.
+  if (file) found.push(`by ${player ?? DEFAULT_PLAYER}`);
 
   coordHint.textContent = found.length ? `From filename: ${found.join(" · ")}` : "";
   coordHint.hidden = found.length === 0;
@@ -828,6 +858,7 @@ submitBtn.addEventListener("click", async () => {
   body.append("z", String(Number.parseInt(fz.value, 10)));
   body.append("caption", captionInput.value);
   if (takenAt) body.append("taken_at", takenAt);
+  if (player) body.append("player", player);
 
   submitBtn.disabled = true;
   say("Uploading…");
@@ -839,8 +870,9 @@ submitBtn.addEventListener("click", async () => {
     say("Added to the map.", "ok");
     fileInput.value = "";
     captionInput.value = "";
-    // Clear alongside the file input, or the next upload inherits this date.
+    // Clear alongside the file input, or the next upload inherits these.
     takenAt = null;
+    player = null;
     coordHint.hidden = true;
     await load();
   } catch (err) {

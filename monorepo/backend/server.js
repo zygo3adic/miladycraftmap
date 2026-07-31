@@ -55,6 +55,14 @@ await pool.query(`
   ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS taken_at TIMESTAMP
 `);
 
+// Who took it, from the filename's <player> segment. Left NULL rather than
+// defaulted here: the display name for an unknown player is a frontend
+// decision, and storing it would make a real player called Milady
+// indistinguishable from "we couldn't tell" the moment anyone filters by name.
+await pool.query(`
+  ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS player TEXT
+`);
+
 /* The stored extension decides the Content-Type this origin later serves the
    file with, so it must come from a type we accepted — never from the
    uploaded name. Both are client-controlled: a file named "x.html" declared
@@ -174,7 +182,7 @@ app.get("/screenshots", async (req, res) => {
       // The list on the site reads as a feed of what's been added, so the
       // order has to be one every row actually has; taken_at is null for old
       // rows and for filenames with no readable date. id breaks ties.
-      `SELECT id, filename, x, z, caption, created_at, taken_at
+      `SELECT id, filename, x, z, caption, created_at, taken_at, player
          FROM screenshots
         ORDER BY created_at DESC, id DESC`
     );
@@ -190,7 +198,12 @@ app.get("/screenshots", async (req, res) => {
 // from a filename we don't control, so it must never block an upload.
 const TAKEN_AT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
-// multipart/form-data: image (file), x, z, caption, taken_at
+// Minecraft names are 3-16 of these; kept lenient on length but nothing else,
+// so a filename prefix that isn't plausibly a name is dropped rather than
+// stored. Same rule as taken_at: never a reason to reject the upload.
+const PLAYER = /^[A-Za-z0-9_]{1,16}$/;
+
+// multipart/form-data: image (file), x, z, caption, taken_at, player
 app.post("/submit", upload.single("image"), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: "No image uploaded" });
@@ -201,6 +214,8 @@ app.post("/submit", upload.single("image"), async (req, res) => {
   const caption = (req.body.caption ?? "").toString().slice(0, 280).trim();
   const takenRaw = (req.body.taken_at ?? "").toString().trim();
   const takenAt = TAKEN_AT.test(takenRaw) ? takenRaw : null;
+  const playerRaw = (req.body.player ?? "").toString().trim();
+  const player = PLAYER.test(playerRaw) ? playerRaw : null;
 
   if (!Number.isInteger(x) || !Number.isInteger(z)) {
     fs.unlink(req.file.path, () => {});
@@ -223,10 +238,10 @@ app.post("/submit", upload.single("image"), async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `INSERT INTO screenshots (filename, x, z, caption, taken_at)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, filename, x, z, caption, created_at, taken_at`,
-      [req.file.filename, x, z, caption || null, takenAt]
+      `INSERT INTO screenshots (filename, x, z, caption, taken_at, player)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, filename, x, z, caption, created_at, taken_at, player`,
+      [req.file.filename, x, z, caption || null, takenAt, player]
     );
     res.status(201).json(rows[0]);
   } catch (err) {

@@ -323,6 +323,18 @@ committed.
   x, y, z and auto-fills X/Z (`coordsFromFilename` in `app.js`) — it doesn't
   assume a fixed segment count, since Minecraft's own `<datetime>` format
   (e.g. `2026-07-30_14.11.05`) contains an underscore too.
+- `screenshots.player` is the `<player>` segment, parsed by anchoring on the
+  datetime (`playerFromFilename`) — everything *before* it is the name, and a
+  stock screenshot starts with the datetime, so "nothing before it" is exactly
+  the no-name case. Don't rewrite this to count underscore segments:
+  Minecraft names may contain underscores (`Some_Player`) and so does the
+  datetime. A prefix that isn't plausibly a name (spaces, over 16 chars) is
+  dropped rather than stored, so a hand-renamed file can't invent a player.
+- The column stays **NULL when unknown**; `DEFAULT_PLAYER` ("Milady") is
+  applied at display only. Storing the default would make a real player called
+  Milady indistinguishable from "we couldn't tell" the moment anything filters
+  by name. The viewer always shows a credit: `Taken <date> by <name>`, or just
+  `by <name>` when no date could be read.
 - `screenshots.taken_at` is when the shot was taken, parsed out of the
   filename (`takenAtFromFilename`); `created_at` is when it was uploaded.
   The two parsers are independent on purpose — a stock, unconfigured
