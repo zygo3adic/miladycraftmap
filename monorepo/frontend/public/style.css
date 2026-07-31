@@ -212,20 +212,21 @@ html, body {
   color: var(--text-muted);
 }
 
-/* A strip rather than a grid: it stays one row however many there are, and
-   scrolls sideways instead of growing the panel. */
+/* One row that divides the panel evenly however many there are, rather than a
+   fixed-width strip that scrolls. */
 #nearbyList {
   display: flex;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
 
+/* `flex: 1 1 0` with min-width 0 is what makes the columns equal — `1 1 auto`
+   would let each thumbnail's own width bias the split. */
 .nearby-item {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
   padding: 4px;
   background: var(--surface-2h);
   border: 1px solid var(--border-light2);
@@ -240,10 +241,13 @@ html, body {
 }
 .nearby-item:active { transform: none; box-shadow: none; }
 
+/* Height follows the column width, so they scale with the panel instead of
+   staying 78px whatever the space. */
 .nearby-thumb {
   display: block;
-  width: 78px;
-  height: 52px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
   object-fit: cover;
   border-radius: 4px;
   background: var(--surface-1);
@@ -255,6 +259,9 @@ html, body {
   font-size: 10px;
   color: var(--text-muted);
   text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---- screenshot navigation -------------------------------------------- */
