@@ -81,6 +81,24 @@ html, body {
     radial-gradient(1200px 800px at 10% -10%, rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0)),
     radial-gradient(1000px 700px at 110% 10%, rgba(0, 0, 0, 0.016), rgba(0, 0, 0, 0)),
     var(--bg);
+  /* Own stacking context so the texture below can sit under the content
+     without escaping behind the page background. */
+  position: relative;
+  isolation: isolate;
+}
+
+/* remistats.net's plus texture — a 120px tile drawn at 40px, kept at the
+   reference's 5% so it reads as grain rather than pattern. On a pseudo
+   element because a background layer can't carry its own opacity. */
+#app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.05;
+  background-size: 40px;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAYAAAA5ZDbSAAAACXBIWXMAABYlAAAWJQFJUiTwAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAADDSURBVHgB7d2xCoMwFEDR2P//Z0vXOrSgqLmeszmGS5C8IVnGb+vX9zLaUut9DdIEjhM4TuA4geMEjhM47nPGW8ex7n5ufNR67eA4geMEjvvn/2EWPTE7OE7gOIHjBI4TOE7gOIEBAAAAAAAAAAAAAAAAAAAAAACA07kvest90cxD4DiB4wSOEzhO4DiB47xduJ+3C7mOwHECx5lFb5lFMw+B4wSOEzhO4DiB4wQGAAAAAAAAAAAAAAAAAAAAAAAATvcGAL8MS1OvnhwAAAAASUVORK5CYII=");
 }
 
 /* ---- top bar ---------------------------------------------------------- */
@@ -115,10 +133,14 @@ html, body {
 
 /* ---- modules ---------------------------------------------------------- */
 
+/* The reference's 4px dot grid over the panel surface. Its opacity is baked
+   into fill-opacity (0.5 there, faded by a 0.25 pseudo-element) so this can
+   stay a plain background layer rather than another stacking-context overlay. */
 .module {
   border: var(--border-width) solid var(--border-light);
   border-radius: var(--radius);
-  background: var(--surface-1);
+  background-color: var(--surface-1);
+  background-image: url("data:image/svg+xml,%3Csvg width='4' height='4' viewBox='0 0 4 4' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3.5 0h.5v.5h-.5zm0 3.5v.5h.5v-.5zm-3 0h.5v.5h-.5zm0-3v.5h.5v-.5z' fill='%23cccccc' fill-opacity='0.5' fill-rule='evenodd'/%3E%3C/svg%3E");
   box-shadow: var(--shadow);
   overflow: hidden;
 }
@@ -201,19 +223,26 @@ html, body {
   border-bottom: var(--border-width) solid var(--border-light);
 }
 
+/* Flex rather than an inline ::before nudged with vertical-align: the diamond
+   and the text have very different font sizes, so baseline alignment left the
+   title sitting low in the header strip. As flex items both centre on the
+   same axis, and line-height: 1 stops RemiliaMincho's ascent padding the row. */
 .module-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 0;
   font-size: 14px;
+  line-height: 1;
   font-weight: 400;
   letter-spacing: 0.01em;
   color: var(--text);
 }
 .module-title::before {
   content: "◆";
-  margin-right: 7px;
   font-size: 10px;
+  line-height: 1;
   color: var(--accent);
-  vertical-align: 1px;
 }
 
 #mapModule > .module-body {
@@ -281,6 +310,17 @@ html, body {
   transform: scale(var(--inv, 1));
   transform-origin: center;
 }
+/* The ring and drop shadow make the pin read as bigger than its 20px box, so
+   clicks just outside it did nothing. This extends the hit target past the
+   visible edge without changing how it looks; it scales with the pin, so the
+   margin stays constant on screen at every zoom. */
+.pin::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+
 .pin:hover, .pin:focus-visible {
   background: var(--highlight);
   outline: none;
@@ -343,13 +383,11 @@ html, body {
 }
 #readout .v:last-child { margin-right: 0; }
 
+/* Just a row — the bordered tray it used to sit in read as a box inside the
+   header's box. The buttons carry their own edges instead. */
 #layerSwitch {
   display: flex;
-  gap: 4px;
-  padding: 3px;
-  border: var(--border-width) solid var(--border-light);
-  border-radius: var(--radius-btn);
-  background: var(--surface-1);
+  gap: 6px;
 }
 
 /* ---- buttons ---------------------------------------------------------- */
@@ -411,22 +449,26 @@ button.danger:active {
 }
 
 /* Small square-ish toggles, flush inside their own bordered group. */
+/* Standing on their own now, so they take the normal tactile treatment at a
+   smaller size rather than looking like bare text. */
 .layerBtn {
-  padding: 4px 11px;
+  padding: 3px 11px;
   font-size: 12px;
-  color: var(--text-muted);
-  background: transparent;
-  border: 1px solid transparent;
   border-radius: 5px;
-  box-shadow: none;
+  box-shadow: 0 2px 0 0 var(--border-light), 0 4px 2px 0 rgba(0, 0, 0, 0.12);
 }
-.layerBtn:hover { color: var(--text); background: var(--hover); filter: none; }
-.layerBtn:active { transform: none; box-shadow: none; }
 .layerBtn[aria-pressed="true"] {
-  color: var(--text);
-  background: var(--surface-3h);
-  border-color: var(--border-light);
-  box-shadow: none;
+  color: var(--on-accent-text);
+  background: var(--accent);
+  border-color: var(--border-dark);
+  box-shadow: 0 2px 0 0 var(--border-dark), 0 4px 2px 0 rgba(0, 0, 0, 0.12);
+}
+.layerBtn:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 0 var(--border-light), 0 1px 1px 0 rgba(0, 0, 0, 0.1);
+}
+.layerBtn[aria-pressed="true"]:active {
+  box-shadow: 0 0 0 0 var(--border-dark), 0 1px 1px 0 rgba(0, 0, 0, 0.1);
 }
 
 button.close {

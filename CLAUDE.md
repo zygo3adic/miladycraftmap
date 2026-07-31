@@ -104,6 +104,12 @@ next one along rather than jumping to the top.
 so don't surface it in the viewer chrome without asking. (The detail panel's
 existing "Taken …" line predates that and is fine.)
 
+Two textures are ported from the reference site: its **plus tile** on the page
+background (`#app::before`, 40px, 5% opacity — on a pseudo-element because a
+background layer can't carry its own opacity) and its **4px dot grid** on
+`.module` surfaces. The dots' opacity is baked into the SVG's `fill-opacity`
+so they can stay a plain background layer.
+
 Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
 text and `RemiliaWestern` for the wordmark, both taken from remistats.net.
 JetBrains Mono is kept for the coordinate readout and other figures only,
@@ -180,6 +186,14 @@ bounds to the whole map at every zoom.
 
 `manifest.json` is generated, not hand-written. Regenerate it by rerunning the
 script rather than editing it.
+
+**Tiles are WebP, and there is no progressive/interlaced option.** Only PNG
+(Adam7) and JPEG have one; WebP and AVIF decode in a single pass, so a tile
+either shows or doesn't. The low-res-to-high-res effect comes from the pyramid
+plus the resident underlay, not from the image format — that *is* the
+mechanism, so don't go looking for an encoder flag. Re-encoding to AVIF q60
+measured ~52% smaller than the current WebP q90 (99MB → ~47MB across both
+layers) if bandwidth ever matters more than the Safari <16.4 cutoff.
 
 **The offscreen prune must use the same margin as `needed`.** `needed` covers
 the viewport plus `TILE_MARGIN` tiles of prefetch, so pruning the current

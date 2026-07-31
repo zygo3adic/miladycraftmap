@@ -501,6 +501,20 @@ function imageUrl(filename) {
   return `${API}/uploads/${encodeURIComponent(filename)}`;
 }
 
+/* Warm the browser cache on hover so the image is usually decoded by the time
+   it's actually asked for — these are full-size Minecraft screenshots, so
+   fetching them only on click means watching them arrive. Hover only: nothing
+   is fetched speculatively for shots the user hasn't pointed at. */
+const preloaded = new Set();
+
+function preload(shot) {
+  if (!shot || preloaded.has(shot.id)) return;
+  preloaded.add(shot.id);
+  const img = new Image();
+  img.decoding = "async";
+  img.src = imageUrl(shot.filename);
+}
+
 function renderPins(shots) {
   pinLayer.replaceChildren();
   pinsById.clear();
@@ -514,6 +528,8 @@ function renderPins(shots) {
     pin.setAttribute("aria-expanded", "false");
     pin.setAttribute("aria-label",
       shot.caption ? `${shot.caption}, at ${shot.x}, ${shot.z}` : `Screenshot at ${shot.x}, ${shot.z}`);
+    pin.addEventListener("pointerenter", () => preload(shot));
+    pin.addEventListener("focus", () => preload(shot));
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
       showShot(shots.indexOf(shot));
@@ -584,6 +600,11 @@ function showShot(i) {
 
 prevBtn.addEventListener("click", () => showShot(shotIndex - 1));
 nextBtn.addEventListener("click", () => showShot(shotIndex + 1));
+
+// Same idea as hovering a pin: the arrow you're reaching for tells us which
+// screenshot is about to be wanted.
+prevBtn.addEventListener("pointerenter", () => preload(shots[shotIndex - 1]));
+nextBtn.addEventListener("pointerenter", () => preload(shots[shotIndex + 1]));
 
 /* The side column always holds exactly one module, so the split stays put
    instead of the map resizing every time a panel opens. The viewer is the
