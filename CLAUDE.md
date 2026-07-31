@@ -79,26 +79,30 @@ coordinate readout).
 `#workspace` is a two-column grid — map left, screenshot right, deliberately
 equal. `grid-template-columns: 1fr 1fr` rather than flex, because `flex: 1 1 0`
 left the halves a couple of pixels apart through subpixel rounding. The right
-column holds `#detail`, `#form` and `#listPanel`, and **exactly one is visible
-at a time** — route every change through `showPanel()` rather than setting
-`.hidden` directly. Its resting state is `#listPanel`, so the column is never
-empty and the split never changes width, which would resize the map and shift
-the view under the user. Below 900px the grid collapses to one column and the
-two stack.
+column holds `#detail` and `#form`, and **exactly one is visible at a time** —
+route every change through `showPanel()` rather than setting `.hidden`
+directly. `#detail` is the resting state, so the column is never empty and the
+split never changes width, which would resize the map and shift the view under
+the user. Below 900px the grid collapses to one column and the two stack.
 
-`#listPanel` lists every pinned screenshot, newest submission first, and a row
-opens the same detail view a map pin does — `pinsById` maps a shot id back to
-its pin button so the row can highlight it on the map too.
+`#detail` is a viewer, not a pop-up: it opens on the most recent submission
+and `#shotNav` (under the image, above Delete) steps through `shots` in
+posting order — left is newer, right is older, both disabled at the ends.
+Clicking a pin jumps to that screenshot; `pinsById` maps a shot id back to its
+pin button so the matching pin lights up as you step through.
 
-**The list deliberately shows no dates.** Ordering is by `created_at` —
-posting order, not `taken_at` — and the user is holding the taken date back
-for a later feature. Don't add a date column without asking.
+`renderShot()` only updates the viewer's contents and deliberately does *not*
+switch panels — `load()` calls it, and a reload triggered by a successful
+upload would otherwise yank the form and its confirmation out from under the
+user. Use `showShot()` when something should also bring the viewer forward.
+`load()` keeps the viewer on the same screenshot across a reload, falling back
+to the same *position* when the current one is gone, so deleting lands on the
+next one along rather than jumping to the top.
 
-Rows use full-size uploads as thumbnails, sized down by CSS with
-`loading="lazy"`. That is fine at this scale but doesn't last: a Minecraft
-screenshot is megabytes, so a long list eventually means megabytes of
-downloads. Generating real thumbnails on upload (and backfilling existing
-ones) is the fix when it starts to hurt.
+**No dates are shown.** Ordering is by `created_at` — posting order, not
+`taken_at` — and the user is holding the taken date back for a later feature,
+so don't surface it in the viewer chrome without asking. (The detail panel's
+existing "Taken …" line predates that and is fine.)
 
 Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
 text and `RemiliaWestern` for the wordmark, both taken from remistats.net.

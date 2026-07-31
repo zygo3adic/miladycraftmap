@@ -27,10 +27,11 @@ const detailTaken = document.getElementById("detailTaken");
 const deleteBtn = document.getElementById("deleteBtn");
 
 const form = document.getElementById("form");
-const listPanel = document.getElementById("listPanel");
-const shotList = document.getElementById("shotList");
-const listEmpty = document.getElementById("listEmpty");
-const listCount = document.getElementById("listCount");
+const detailEmpty = document.getElementById("detailEmpty");
+const shotNav = document.getElementById("shotNav");
+const shotPos = document.getElementById("shotPos");
+const prevBtn = document.getElementById("prevBtn");
+const nextBtn = document.getElementById("nextBtn");
 const fileInput = document.getElementById("file");
 const fx = document.getElementById("fx");
 const fz = document.getElementById("fz");
@@ -46,7 +47,9 @@ let panY = 0;
 let picking = false;
 let openPin = null;
 let openShot = null;
-const pinsById = new Map(); // shot id -> pin button, so list rows can highlight it
+let shots = [];       // newest submission first, straight from the API
+let shotIndex = -1;   // which of them the viewer is showing
+const pinsById = new Map(); // shot id -> pin button, so the viewer can highlight it
 
 /* Each layer is its own tile pyramid under tiles/<id>/, all rendered from
    the same world bounds so switching never moves the view. Adding one is
@@ -513,62 +516,48 @@ function renderPins(shots) {
       shot.caption ? `${shot.caption}, at ${shot.x}, ${shot.z}` : `Screenshot at ${shot.x}, ${shot.z}`);
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
-      showDetail(shot, pin);
+      showShot(shots.indexOf(shot));
     });
     pinLayer.appendChild(pin);
-    // So a list row can drive the same pin highlight a map click would.
+    // So the viewer can highlight the matching pin as you step through.
     pinsById.set(shot.id, pin);
   }
   countEl.textContent = `${shots.length} pinned`;
 }
 
-/* Newest post first; the backend already returns them in that order, so this
-   just renders as received. Dates are deliberately not shown — the ordering
-   carries that, and taken_at is being saved for a later feature. */
-function renderList(shots) {
-  shotList.replaceChildren();
-  listEmpty.hidden = shots.length > 0;
-  listCount.textContent = shots.length ? `${shots.length}` : "";
+/* `shots` is newest submission first, so index 0 is the most recent and
+   walking forward goes back in time. The arrows are labelled from the
+   reader's point of view rather than the array's: left is newer.
 
-  for (const shot of shots) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "shot-row";
-    row.addEventListener("click", () => showDetail(shot, pinsById.get(shot.id)));
-
-    const thumb = document.createElement("img");
-    thumb.className = "shot-thumb";
-    thumb.src = imageUrl(shot.filename);
-    thumb.alt = "";
-    thumb.draggable = false;
-    // Full-size images stood in for thumbnails; without this the whole list
-    // downloads at once. See CLAUDE.md — real thumbnails are the next step.
-    thumb.loading = "lazy";
-    thumb.decoding = "async";
-
-    const meta = document.createElement("span");
-    meta.className = "shot-meta";
-
-    const title = document.createElement("span");
-    title.className = "shot-title";
-    title.textContent = shot.caption || "Untitled";
-
-    const coords = document.createElement("span");
-    coords.className = "shot-sub mono";
-    coords.textContent = `X ${shot.x}  Z ${shot.z}`;
-
-    meta.append(title, coords);
-    row.append(thumb, meta);
-    shotList.appendChild(row);
-  }
-}
-
-function showDetail(shot, pin) {
+   Only updates the viewer's contents — it deliberately doesn't switch panels,
+   so a reload triggered by a successful upload can't yank the form (and its
+   "Added to the map." message) out from under the user. */
+function renderShot(i) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
-  openPin = pin || null;
+  openPin = null;
+
+  if (!shots.length) {
+    shotIndex = -1;
+    openShot = null;
+    detailEmpty.hidden = false;
+    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, deleteBtn]) {
+      el.hidden = true;
+    }
+    return;
+  }
+
+  shotIndex = Math.max(0, Math.min(shots.length - 1, i));
+  const shot = shots[shotIndex];
   openShot = shot;
-  // Absent when opened from the list before pins have rendered.
-  if (pin) pin.setAttribute("aria-expanded", "true");
+
+  detailEmpty.hidden = true;
+  detailImg.hidden = false;
+  deleteBtn.hidden = false;
+  detailCoords.hidden = false;
+
+  // A pin exists for every shot, but only once renderPins has run.
+  openPin = pinsById.get(shot.id) || null;
+  if (openPin) openPin.setAttribute("aria-expanded", "true");
 
   detailImg.src = imageUrl(shot.filename);
   detailImg.alt = shot.caption || `Screenshot at ${shot.x}, ${shot.z}`;
@@ -579,26 +568,30 @@ function showDetail(shot, pin) {
   const taken = (shot.taken_at || "").replace("T", " ").slice(0, 16);
   detailTaken.textContent = taken ? `Taken ${taken}` : "";
   detailTaken.hidden = !taken;
+
+  // Pointless with one screenshot, so the whole row goes rather than sitting
+  // there permanently disabled.
+  shotNav.hidden = shots.length < 2;
+  shotPos.textContent = `${shotIndex + 1} / ${shots.length}`;
+  prevBtn.disabled = shotIndex === 0;
+  nextBtn.disabled = shotIndex === shots.length - 1;
+}
+
+function showShot(i) {
+  renderShot(i);
   showPanel(detail);
 }
 
+prevBtn.addEventListener("click", () => showShot(shotIndex - 1));
+nextBtn.addEventListener("click", () => showShot(shotIndex + 1));
+
 /* The side column always holds exactly one module, so the split stays put
-   instead of the map resizing every time a panel opens. Pass null to fall back
-   to the list, which is the resting state. */
+   instead of the map resizing every time a panel opens. The viewer is the
+   resting state; the upload form is the only thing that replaces it. */
 function showPanel(which) {
   detail.hidden = which !== detail;
   form.hidden = which !== form;
-  listPanel.hidden = which !== null;
 }
-
-function closeDetail() {
-  showPanel(null);
-  if (openPin) openPin.setAttribute("aria-expanded", "false");
-  openPin = null;
-  openShot = null;
-}
-
-document.getElementById("detailClose").addEventListener("click", closeDetail);
 
 /* ---- admin delete ------------------------------------------------------ */
 
@@ -620,7 +613,9 @@ deleteBtn.addEventListener("click", async () => {
     if (res.status === 401) throw new Error("Wrong admin token.");
     if (!res.ok) throw new Error(`Delete failed (${res.status})`);
 
-    closeDetail();
+    // load() re-renders the viewer; the deleted shot is gone, so it lands on
+    // whatever now occupies this position.
+    openShot = null;
     await load();
   } catch (err) {
     alert(err.message);
@@ -644,7 +639,7 @@ document.getElementById("addBtn").addEventListener("click", () => {
 });
 
 document.getElementById("formClose").addEventListener("click", () => {
-  showPanel(null);
+  showPanel(detail);
   setPicking(false);
 });
 
@@ -758,14 +753,21 @@ async function load() {
   try {
     const res = await fetch(`${API}/screenshots`);
     if (!res.ok) throw new Error(String(res.status));
-    const shots = await res.json();
+    shots = await res.json();
     renderPins(shots);
-    renderList(shots);
+
+    // Stay on whatever was being viewed if it survived the reload; otherwise
+    // hold the position (so deleting lands on the next one along), and on
+    // first load that leaves index 0 — the most recent submission.
+    let i = openShot ? shots.findIndex((s) => s.id === openShot.id) : -1;
+    if (i < 0) i = shotIndex < 0 ? 0 : shotIndex;
+    renderShot(i);
   } catch (err) {
     console.error("Could not load screenshots:", err);
     countEl.textContent = "can't reach the API";
-    listEmpty.textContent = "Can't reach the API, so the list is unavailable.";
-    listEmpty.hidden = false;
+    shots = [];
+    renderShot(0);
+    detailEmpty.textContent = "Can't reach the API, so screenshots are unavailable.";
   }
 }
 
