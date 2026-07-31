@@ -666,6 +666,11 @@ button.close:active { transform: none; box-shadow: none; }
   #addBtn { font-size: 13px; padding: 6px 11px; }
   /* Keep the map header on one line's worth of essentials. */
   #readout { display: none; }
+
+  /* Six across a panel this narrow leaves them too small to read, so wrap to
+     two rows of three. The 16px is the two 8px gaps between the three. */
+  #nearbyList { flex-wrap: wrap; }
+  .nearby-item { flex: 0 0 calc((100% - 16px) / 3); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
