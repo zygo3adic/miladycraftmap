@@ -48,6 +48,19 @@
             No map tiles found. Run <code>make-tiles.py</code> against the source
             render and commit its output under <code>public/tiles/</code>.
           </p>
+
+          <!-- Sits in #stage rather than #canvas so the map transform doesn't
+               scale it. aria-hidden because the pin's own label already says
+               all of this to a screen reader. -->
+          <div id="pinPreview" class="module" hidden aria-hidden="true">
+            <div class="module-header">
+              <span class="module-title" id="pinPreviewTitle"></span>
+            </div>
+            <div class="module-body">
+              <img id="pinPreviewImg" alt="" draggable="false">
+              <p id="pinPreviewCoords" class="mono"></p>
+            </div>
+          </div>
         </div>
       </div>
     </main>

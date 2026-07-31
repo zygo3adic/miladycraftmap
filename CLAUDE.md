@@ -164,6 +164,20 @@ Left stale from an earlier drag it made a pointerup on a pin look like the end
 of a drag, so a press that slipped a pixel off the pin got neither the pin's
 own click nor the near-miss fallback and silently did nothing.
 
+Hovering a pin raises a preview card (`#pinPreview`) after
+`PREVIEW_DELAY_MS` — the delay stops a sweep across a cluster strobing one
+card per pin, and costs nothing visible because `preload` fires on the same
+event. It lives in `#stage`, not `#canvas`, so the map transform doesn't scale
+it, and is positioned from the pin's screen rect: above by default, flipped
+below near the top edge, clamped to the panel because `#stage` clips overflow.
+
+Two things about it are load-bearing. `pointer-events: none` — the card sits
+over the cursor's approach path, so without it the pointer leaves the pin the
+moment the card appears, hides it, re-enters, and flickers forever. And
+`applyTransform` hides it, because the position is derived from a rect that
+any pan or zoom invalidates. It's mouse-only: a touch tap fires `pointerenter`
+too, and the card would then sit over the map until the next tap.
+
 Near misses are resolved by distance (`nearestPin`, `PIN_SLOP`) on stage
 pointerup, **not** by enlarging pins with an invisible halo. A halo works for a
 lone pin but covers its neighbours' circles wherever pins cluster, so at low

@@ -408,6 +408,44 @@ html, body {
   pointer-events: none;
 }
 
+/* ---- pin hover preview ------------------------------------------------ */
+
+/* `pointer-events: none` is load-bearing, not tidiness: the card sits over
+   the cursor's approach path, so without it the pointer would leave the pin
+   the moment the card appeared, hide it, re-enter the pin, and flicker. */
+#pinPreview {
+  position: absolute;
+  z-index: 4;
+  width: 220px;
+  pointer-events: none;
+}
+#pinPreview .module-header { padding: 5px 9px; }
+#pinPreview .module-title {
+  font-size: 12px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block; /* ellipsis needs a block box, not the flex row */
+}
+#pinPreview .module-title::before { content: none; }
+#pinPreview .module-body { padding: 6px; }
+
+#pinPreviewImg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--surface-2h);
+  -webkit-user-drag: none;
+}
+#pinPreviewCoords {
+  margin: 5px 0 1px;
+  font-size: 10px;
+  text-align: center;
+}
+
 #mapError {
   position: absolute;
   top: 50%;

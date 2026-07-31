@@ -24,6 +24,10 @@ const detailImg = document.getElementById("detailImg");
 const detailCaption = document.getElementById("detailCaption");
 const detailCoords = document.getElementById("detailCoords");
 const detailTaken = document.getElementById("detailTaken");
+const pinPreview = document.getElementById("pinPreview");
+const pinPreviewTitle = document.getElementById("pinPreviewTitle");
+const pinPreviewImg = document.getElementById("pinPreviewImg");
+const pinPreviewCoords = document.getElementById("pinPreviewCoords");
 const showOnMapBtn = document.getElementById("showOnMapBtn");
 const nearby = document.getElementById("nearby");
 const nearbyList = document.getElementById("nearbyList");
@@ -107,6 +111,9 @@ function applyTransform() {
   canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
   canvas.style.setProperty("--inv", 1 / scale);
   rzoom.textContent = scale.toFixed(2);
+  // The hover card is positioned from a pin's screen rect, which this just
+  // invalidated. Cheap, and it can't recurse — showing one never transforms.
+  hidePinPreview();
   scheduleTiles();
 }
 
@@ -394,6 +401,7 @@ stage.addEventListener("pointerdown", (e) => {
   moved = 0;
   lastX = e.clientX;
   lastY = e.clientY;
+  hidePinPreview(); // a press means panning or opening, either way it's done
 
   // Capturing the pointer here (to support click-and-drag panning) would
   // redirect the click event a pin click depends on to #stage instead of
@@ -561,7 +569,55 @@ function preload(shot) {
   img.src = imageUrl(shot.filename);
 }
 
+/* ---- pin hover preview -------------------------------------------------
+   A short delay so sweeping the cursor across a cluster doesn't strobe a card
+   for every pin on the way past. The image is already being fetched by
+   `preload` on the same event, so the wait usually costs nothing visible. */
+
+const PREVIEW_DELAY_MS = 110;
+const PREVIEW_GAP = 12;
+const PREVIEW_EDGE = 4;
+
+let previewTimer = 0;
+
+function hidePinPreview() {
+  clearTimeout(previewTimer);
+  pinPreview.hidden = true;
+}
+
+function showPinPreview(shot, pin) {
+  pinPreviewTitle.textContent = shot.caption || DEFAULT_CAPTION;
+  pinPreviewImg.src = thumbUrl(shot.filename);
+  pinPreviewCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
+
+  // Unhide before measuring — the card has no size while display:none.
+  pinPreview.hidden = false;
+
+  const stageBox = stage.getBoundingClientRect();
+  const pinBox = pin.getBoundingClientRect();
+  const w = pinPreview.offsetWidth;
+  const h = pinPreview.offsetHeight;
+
+  let left = pinBox.left + pinBox.width / 2 - stageBox.left - w / 2;
+  let top = pinBox.top - stageBox.top - h - PREVIEW_GAP;
+
+  // Above by default, below when the pin is too near the top edge.
+  if (top < PREVIEW_EDGE) top = pinBox.bottom - stageBox.top + PREVIEW_GAP;
+
+  // #stage clips its overflow, so an unclamped card would be cut off rather
+  // than merely misplaced.
+  left = Math.max(PREVIEW_EDGE, Math.min(stage.clientWidth - w - PREVIEW_EDGE, left));
+  top = Math.max(PREVIEW_EDGE, Math.min(stage.clientHeight - h - PREVIEW_EDGE, top));
+
+  pinPreview.style.left = `${left}px`;
+  pinPreview.style.top = `${top}px`;
+}
+
 function renderPins(shots) {
+  // Pin elements are about to be replaced; a card pointing at one of the old
+  // ones would be stranded.
+  hidePinPreview();
+
   pinLayer.replaceChildren();
   pinsById.clear();
   for (const shot of shots) {
@@ -574,7 +630,15 @@ function renderPins(shots) {
     pin.setAttribute("aria-expanded", "false");
     pin.setAttribute("aria-label",
       shot.caption ? `${shot.caption}, at ${shot.x}, ${shot.z}` : `Screenshot at ${shot.x}, ${shot.z}`);
-    pin.addEventListener("pointerenter", () => preload(shot));
+    pin.addEventListener("pointerenter", (e) => {
+      preload(shot);
+      // Touch has no hover: a tap fires pointerenter, and a card that then
+      // sat over the map until the next tap would just be in the way.
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => showPinPreview(shot, pin), PREVIEW_DELAY_MS);
+    });
+    pin.addEventListener("pointerleave", hidePinPreview);
     pin.addEventListener("focus", () => preload(shot));
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
