@@ -310,16 +310,11 @@ html, body {
   transform: scale(var(--inv, 1));
   transform-origin: center;
 }
-/* The ring and drop shadow make the pin read as bigger than its 20px box, so
-   clicks just outside it did nothing. This extends the hit target past the
-   visible edge without changing how it looks; it scales with the pin, so the
-   margin stays constant on screen at every zoom. */
-.pin::after {
-  content: "";
-  position: absolute;
-  inset: -7px;
-  border-radius: 50%;
-}
+/* No invisible halo to enlarge the hit area — it worked for a lone pin but
+   covered its neighbours' circles wherever pins cluster, so at low zoom a pin
+   you were pointing straight at belonged to the pin next to it. Near-misses
+   are resolved by distance in app.js (`nearestPin`) instead, which can't take
+   a click away from a pin the cursor is actually over. */
 
 .pin:hover, .pin:focus-visible {
   background: var(--highlight);

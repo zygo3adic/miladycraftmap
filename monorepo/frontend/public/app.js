@@ -385,14 +385,19 @@ stage.addEventListener("pointerdown", (e) => {
   }
   if (pointers.size > 2) return;
 
+  // Reset before the pin bail-out below, not after. Left stale from an
+  // earlier drag, `moved` made pointerup on a pin look like the end of a
+  // drag, so a press that slipped a pixel off the pin got neither the pin's
+  // own click nor the near-miss fallback, and simply did nothing.
+  moved = 0;
+  lastX = e.clientX;
+  lastY = e.clientY;
+
   // Capturing the pointer here (to support click-and-drag panning) would
   // redirect the click event a pin click depends on to #stage instead of
   // the pin, so leave pins alone and let their own click handler fire.
   if (e.target.closest(".pin")) return;
 
-  moved = 0;
-  lastX = e.clientX;
-  lastY = e.clientY;
   dragging = true;
   stage.classList.add("dragging");
   stage.setPointerCapture(e.pointerId);
@@ -463,16 +468,49 @@ function endPointer(e) {
   }
 }
 
+/* How far outside a pin's edge still counts as aiming at it. Resolving by
+   distance rather than by an enlarged hit area means the nearest pin always
+   wins, so a pin can never swallow a click meant for one the cursor is
+   closer to — which is exactly what an invisible halo did where pins
+   cluster at low zoom. */
+const PIN_SLOP = 12;
+
+function nearestPin(clientX, clientY) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const pin of pinsById.values()) {
+    const r = pin.getBoundingClientRect();
+    if (!r.width) continue; // not laid out
+    const d = Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2));
+    if (d < bestDist) {
+      bestDist = d;
+      best = pin;
+    }
+  }
+  if (!best) return null;
+  return bestDist <= best.getBoundingClientRect().width / 2 + PIN_SLOP ? best : null;
+}
+
 stage.addEventListener("pointerup", (e) => {
-  const wasTap = pointers.size === 1 && moved < 4 && picking;
+  const tap = pointers.size === 1 && moved < 4;
+  const wasPickTap = tap && picking;
   endPointer(e);
 
   // A click, not a drag.
-  if (wasTap) {
+  if (wasPickTap) {
     const [wx, wz] = screenToWorld(e.clientX, e.clientY);
     fx.value = wx;
     fz.value = wz;
     setPicking(false);
+    return;
+  }
+
+  // Landing on a pin is already handled by the pin's own click; this only
+  // catches the near misses around one. Pointer capture retargets to #stage,
+  // so a genuine pin hit is the only case where the target is still a pin.
+  if (tap && !e.target.closest(".pin")) {
+    const pin = nearestPin(e.clientX, e.clientY);
+    if (pin) pin.click();
   }
 });
 

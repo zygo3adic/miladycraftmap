@@ -120,6 +120,23 @@ because digits need to not jitter as they change.
 none }` — without the override in `style.css`, the detail and upload panels
 are permanently visible even though `app.js` toggles the attribute correctly.
 
+### Clicking pins
+
+`moved` is reset on **every** pointerdown, before the early return for pins.
+Left stale from an earlier drag it made a pointerup on a pin look like the end
+of a drag, so a press that slipped a pixel off the pin got neither the pin's
+own click nor the near-miss fallback and silently did nothing.
+
+Near misses are resolved by distance (`nearestPin`, `PIN_SLOP`) on stage
+pointerup, **not** by enlarging pins with an invisible halo. A halo works for a
+lone pin but covers its neighbours' circles wherever pins cluster, so at low
+zoom a pin the cursor was directly over would hand its click to the one next
+to it. Distance can't do that — the pin under the cursor is always nearest.
+
+Still open: pins closer together than a few screen pixels (at minimum zoom
+several sit within ~3px) stack, and only the topmost is reachable. Clustering
+or spiderfying is the real fix.
+
 ## Coordinate math
 
 The map render is 1:1 — one pixel per block. Converting a screenshot's world
