@@ -665,7 +665,7 @@ function renderPins(shots) {
    from one we simply had nothing for, and either wording can change later
    without rewriting anyone's rows. */
 const DEFAULT_CAPTION = "Untitled";
-const DEFAULT_PLAYER = "Milady";
+const DEFAULT_PLAYER = "milady";
 
 function renderShot(i) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
