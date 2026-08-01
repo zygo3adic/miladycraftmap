@@ -170,6 +170,18 @@ separately-registered error listener, so there's only ever one `onerror`
 in play — mixing that property with `addEventListener` on the same element
 leaves the firing order underspecified across browsers.
 
+**The class removal in `setImgSrc` is deliberately deferred through a double
+`requestAnimationFrame`, not done straight from `load`.** Hover-preload means
+the image is very often already cached by the time it's actually requested,
+so `load` can fire within the same rendered frame the class was added in —
+the browser then never paints the `is-loading` (opacity:0) state at all, so
+`#detailImg`'s crossfade has no "from" value to animate from and the swap
+looks instant regardless of the transition being correctly defined. Double
+rAF guarantees a frame renders with the class still applied before it's
+removed. Confirmed with a same-tick data-URI "load," the fastest a browser
+can complete one: still one full rendered frame with `is-loading` present
+before removal.
+
 Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
 text and `RemiliaWestern` for the wordmark, both taken from remistats.net.
 JetBrains Mono is kept for the coordinate readout and other figures only,

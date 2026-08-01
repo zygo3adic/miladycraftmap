@@ -569,11 +569,21 @@ function thumbUrl(filename) {
 function setImgSrc(img, url, onFail) {
   if (img.src === new URL(url, location.href).href) return;
   img.classList.add("is-loading");
-  img.onload = () => img.classList.remove("is-loading");
-  img.onerror = () => {
+
+  // Hover-preload means the image is very often already cached, so `load`
+  // can fire within the same frame as the class was just added in — the
+  // browser then never actually paints the opacity:0 state, so the CSS
+  // transition has nothing to animate from and the swap looks instant. The
+  // double rAF pushes the removal to a frame that's guaranteed to render
+  // after one where is-loading was visibly in effect, so there's always a
+  // real "from" state for #detailImg's fade regardless of load speed.
+  const settle = (after) => requestAnimationFrame(() => requestAnimationFrame(after));
+
+  img.onload = () => settle(() => img.classList.remove("is-loading"));
+  img.onerror = () => settle(() => {
     img.classList.remove("is-loading");
     if (onFail) onFail();
-  };
+  });
   img.src = url;
 }
 
