@@ -569,22 +569,73 @@ function thumbUrl(filename) {
 function setImgSrc(img, url, onFail) {
   if (img.src === new URL(url, location.href).href) return;
   img.classList.add("is-loading");
-
-  // Hover-preload means the image is very often already cached, so `load`
-  // can fire within the same frame as the class was just added in — the
-  // browser then never actually paints the opacity:0 state, so the CSS
-  // transition has nothing to animate from and the swap looks instant. The
-  // double rAF pushes the removal to a frame that's guaranteed to render
-  // after one where is-loading was visibly in effect, so there's always a
-  // real "from" state for #detailImg's fade regardless of load speed.
-  const settle = (after) => requestAnimationFrame(() => requestAnimationFrame(after));
-
-  img.onload = () => settle(() => img.classList.remove("is-loading"));
-  img.onerror = () => settle(() => {
+  img.onload = () => img.classList.remove("is-loading");
+  img.onerror = () => {
     img.classList.remove("is-loading");
     if (onFail) onFail();
-  });
+  };
   img.src = url;
+}
+
+/* The viewer image gets its own choreography rather than using setImgSrc,
+   because a skeleton and a crossfade want opposite things from a fast load.
+   A skeleton that never appears because the image was already cached is
+   correct; a fade that never appears for the same reason is just a broken
+   fade.
+
+   Removing the class straight from `load` doesn't work here: the fade-out
+   needs the full transition duration to travel from opacity 1 to 0, and
+   hover-preload means `load` typically fires within a frame or two of the
+   class being added — so opacity only gets a fraction of the way down before
+   being sent back to 1, which reads as no animation at all. (Deferring the
+   removal by a frame or two doesn't fix it either: a rendered frame at
+   opacity 0.8 still looks instant.)
+
+   So: fade out, and wait out the fade *and* the decode before swapping the
+   src, then fade the new one in. */
+
+// Must match the #detailImg transition duration in style.css.
+const DETAIL_FADE_MS = 180;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+let detailSwapToken = 0;
+
+function swapDetailImage(url, alt) {
+  const target = new URL(url, location.href).href;
+  if (detailImg.src === target && !detailImg.classList.contains("is-loading")) {
+    detailImg.alt = alt;
+    return;
+  }
+
+  // Stepping through quickly supersedes earlier swaps; without this an older,
+  // slower image could land after a newer one and win.
+  const token = ++detailSwapToken;
+
+  // Start fetching straight away — the fade and the decode overlap rather
+  // than running one after the other.
+  const incoming = new Image();
+  const decoded = new Promise((resolve) => {
+    incoming.onload = incoming.onerror = resolve;
+    incoming.src = url;
+  });
+
+  if (reducedMotion.matches) {
+    detailImg.src = url;
+    detailImg.alt = alt;
+    detailImg.classList.remove("is-loading");
+    return;
+  }
+
+  detailImg.classList.add("is-loading");
+  const fadedOut = new Promise((resolve) => setTimeout(resolve, DETAIL_FADE_MS));
+
+  Promise.all([decoded, fadedOut]).then(() => {
+    if (token !== detailSwapToken) return;
+    // Swapped while invisible, so the incoming image never appears mid-fade.
+    detailImg.src = url;
+    detailImg.alt = alt;
+    detailImg.classList.remove("is-loading");
+  });
 }
 
 /* Warm the browser cache on hover so the image is usually decoded by the time
@@ -726,10 +777,9 @@ function renderShot(i) {
   openPin = pinsById.get(shot.id) || null;
   if (openPin) openPin.setAttribute("aria-expanded", "true");
 
-  setImgSrc(detailImg, imageUrl(shot.filename));
   // Alt text stays the coordinates rather than "Untitled" — a screen reader
   // gets nothing from the placeholder, but the location is real information.
-  detailImg.alt = shot.caption || `Screenshot at ${shot.x}, ${shot.z}`;
+  swapDetailImage(imageUrl(shot.filename), shot.caption || `Screenshot at ${shot.x}, ${shot.z}`);
   detailCaption.textContent = shot.caption || DEFAULT_CAPTION;
   detailCaption.classList.toggle("is-untitled", !shot.caption);
   detailCaption.hidden = false;

@@ -170,17 +170,32 @@ separately-registered error listener, so there's only ever one `onerror`
 in play — mixing that property with `addEventListener` on the same element
 leaves the firing order underspecified across browsers.
 
-**The class removal in `setImgSrc` is deliberately deferred through a double
-`requestAnimationFrame`, not done straight from `load`.** Hover-preload means
-the image is very often already cached by the time it's actually requested,
-so `load` can fire within the same rendered frame the class was added in —
-the browser then never paints the `is-loading` (opacity:0) state at all, so
-`#detailImg`'s crossfade has no "from" value to animate from and the swap
-looks instant regardless of the transition being correctly defined. Double
-rAF guarantees a frame renders with the class still applied before it's
-removed. Confirmed with a same-tick data-URI "load," the fastest a browser
-can complete one: still one full rendered frame with `is-loading` present
-before removal.
+**The viewer image does not use `setImgSrc` — it has its own
+`swapDetailImage()`, because a skeleton and a fade want opposite things from
+a fast load.** A skeleton that never appears because the image was cached is
+correct behaviour; a fade that never appears for the same reason is a broken
+fade.
+
+Driving the fade off `load` does not work: hover-preload means `load`
+typically fires a frame or two after the class is added, and the fade-out
+needs the *full* transition duration to travel from opacity 1 to 0. Removing
+the class that early sends opacity back to 1 from about 0.8, which is
+invisible. Deferring the removal by a couple of frames — the first attempt at
+this — doesn't help either, for the same reason: a rendered frame at 0.8 still
+looks instant. **Guaranteeing a frame renders with the class applied is not the
+same as guaranteeing the fade is visible**; only elapsed time is.
+
+So `swapDetailImage` fades out, waits for `DETAIL_FADE_MS` *and* the decode of
+the incoming image (started immediately, so the two overlap), then swaps `src`
+while opacity is still 0 and fades back in. `DETAIL_FADE_MS` must match the
+`#detailImg` transition duration in `style.css`. A token guards against a
+slower earlier swap landing after a newer one when stepping quickly. Under
+`prefers-reduced-motion` it swaps immediately with no wait.
+
+Note this is fade-out-then-in through the panel background, not a true
+crossfade between the two images — that would need two stacked `<img>`s, and
+the container height already changes per screenshot aspect ratio, so it isn't
+a drop-in.
 
 Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
 text and `RemiliaWestern` for the wordmark, both taken from remistats.net.
