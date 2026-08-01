@@ -237,8 +237,8 @@ img.is-loading {
   margin-top: 14px;
 }
 
-/* Ghost rather than the default fill, so the two stacked full-width buttons
-   read as primary action then secondary rather than as a pair. */
+/* Deliberately the plain button styling, matching Show on map above it —
+   these are a pair of map-movement actions and reading as one costs nothing. */
 #randomBtn {
   width: 100%;
   margin-top: 12px;
