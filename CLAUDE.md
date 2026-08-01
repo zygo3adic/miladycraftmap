@@ -147,6 +147,29 @@ background layer can't carry its own opacity) and its **4px dot grid** on
 `.module` surfaces. The dots' opacity is baked into the SVG's `fill-opacity`
 so they can stay a plain background layer.
 
+`::selection` uses `--selection-bg`/`--selection-color`, ported from the
+reference site's own formula the same way the textures were. Scrollbars are
+themed too — `scrollbar-color`/`scrollbar-width` for Firefox,
+`::-webkit-scrollbar` for Chromium/Safari, both keyed off the same surface and
+border variables as everything else.
+
+**Images fade in rather than pop, and show a skeleton while loading**, via a
+shared `setImgSrc(img, url, onFail?)` in `app.js`. It adds `img.is-loading`
+before setting `src` and removes it on `load`/`error`, and no-ops if the
+element already shows that exact URL — re-rendering the same shot doesn't
+flash. `img.is-loading` is a pulsing opacity animation everywhere (the
+thumbnails, the pin preview), sized against each element's own
+`background: var(--surface-*)`. `#detailImg` is the one exception: it already
+animates opacity for the crossfade itself, so its `.is-loading` rule sets
+`animation: none` to stop the global pulse fighting that transition —
+specificity alone doesn't settle it, since a *running* animation overrides
+the cascade on the property it's animating regardless of which rule is more
+specific. The nearby thumbnails' fallback-to-original-on-error path is
+routed back through `setImgSrc` too (with `onFail`) rather than a second,
+separately-registered error listener, so there's only ever one `onerror`
+in play — mixing that property with `addEventListener` on the same element
+leaves the firing order underspecified across browsers.
+
 Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
 text and `RemiliaWestern` for the wordmark, both taken from remistats.net.
 JetBrains Mono is kept for the coordinate readout and other figures only,

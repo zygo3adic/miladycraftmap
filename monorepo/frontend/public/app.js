@@ -555,6 +555,28 @@ function thumbUrl(filename) {
   return `${API}/thumbs/${encodeURIComponent(filename)}`;
 }
 
+/* Shared by the viewer image, the pin preview thumb, and the nearby
+   thumbnails: marks the element as loading (img.is-loading — a pulsing
+   skeleton in CSS, or a fade for #detailImg specifically) until the new image
+   has actually loaded, and skips the whole thing if it's already showing this
+   exact image, so re-rendering the same shot doesn't flash.
+
+   onerror is a single property, deliberately not addEventListener: a caller
+   that wants a fallback passes onFail, which itself calls setImgSrc again and
+   so replaces this same slot for the fallback attempt — no risk of both an
+   addEventListener handler and the onerror property firing for one failure
+   in an order that differs by browser. */
+function setImgSrc(img, url, onFail) {
+  if (img.src === new URL(url, location.href).href) return;
+  img.classList.add("is-loading");
+  img.onload = () => img.classList.remove("is-loading");
+  img.onerror = () => {
+    img.classList.remove("is-loading");
+    if (onFail) onFail();
+  };
+  img.src = url;
+}
+
 /* Warm the browser cache on hover so the image is usually decoded by the time
    it's actually asked for — these are full-size Minecraft screenshots, so
    fetching them only on click means watching them arrive. Hover only: nothing
@@ -587,7 +609,7 @@ function hidePinPreview() {
 
 function showPinPreview(shot, pin) {
   pinPreviewTitle.textContent = shot.caption || DEFAULT_CAPTION;
-  pinPreviewImg.src = thumbUrl(shot.filename);
+  setImgSrc(pinPreviewImg, thumbUrl(shot.filename));
   pinPreviewCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
 
   // Unhide before measuring — the card has no size while display:none.
@@ -694,7 +716,7 @@ function renderShot(i) {
   openPin = pinsById.get(shot.id) || null;
   if (openPin) openPin.setAttribute("aria-expanded", "true");
 
-  detailImg.src = imageUrl(shot.filename);
+  setImgSrc(detailImg, imageUrl(shot.filename));
   // Alt text stays the coordinates rather than "Untitled" — a screen reader
   // gets nothing from the placeholder, but the location is real information.
   detailImg.alt = shot.caption || `Screenshot at ${shot.x}, ${shot.z}`;
@@ -746,14 +768,14 @@ function renderNearby(shot) {
 
     const thumb = document.createElement("img");
     thumb.className = "nearby-thumb";
-    thumb.src = thumbUrl(s.filename);
     thumb.alt = s.caption || `Screenshot at ${s.x}, ${s.z}`;
     thumb.draggable = false;
     thumb.loading = "lazy";
     thumb.decoding = "async";
     // Heavy but correct beats broken, if the thumbnail can't be produced.
-    // `once` so a failing original can't loop.
-    thumb.addEventListener("error", () => { thumb.src = imageUrl(s.filename); }, { once: true });
+    // No onFail on this second call, so a failing original just clears the
+    // loading state rather than trying anything further.
+    setImgSrc(thumb, thumbUrl(s.filename), () => setImgSrc(thumb, imageUrl(s.filename)));
 
     const label = document.createElement("span");
     label.className = "nearby-dist mono";
