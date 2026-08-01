@@ -120,6 +120,15 @@ to `SHOW_ON_MAP_SCALE` if the view is wider than that, because at the fully
 zoomed-out end centring alone moves almost nothing. `applyTransform` still
 clamps, so an edge pin ends up as close to centre as the map allows.
 
+**Random location** (directly under it) jumps to a different pin and does both
+things at once — opens its screenshot and centres the map on it, sharing
+`showOpenShotOnMap()`. It picks from the *pins*, not from world coordinates:
+most of an 11360-block map is terrain nobody has photographed, so a random
+coordinate would usually land on nothing. The draw is uniform over the other
+shots — a range one shorter, stepping over the current index — rather than
+re-rolling until it differs, so it can't loop. Hidden below two screenshots,
+like `#shotNav`, since "somewhere else" needs an elsewhere to go.
+
 **Nearby** is the closest `NEARBY_MAX` shots by straight-line block distance,
 with no radius cut-off — on a map this size the nearest is worth offering even
 when it's far, and the distance label is honest about it. Thumbnails are

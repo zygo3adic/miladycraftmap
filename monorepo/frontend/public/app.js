@@ -29,6 +29,7 @@ const pinPreviewTitle = document.getElementById("pinPreviewTitle");
 const pinPreviewImg = document.getElementById("pinPreviewImg");
 const pinPreviewCoords = document.getElementById("pinPreviewCoords");
 const showOnMapBtn = document.getElementById("showOnMapBtn");
+const randomBtn = document.getElementById("randomBtn");
 const nearby = document.getElementById("nearby");
 const nearbyList = document.getElementById("nearbyList");
 
@@ -758,7 +759,7 @@ function renderShot(i) {
     shotIndex = -1;
     openShot = null;
     detailEmpty.hidden = false;
-    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, showOnMapBtn, nearby]) {
+    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, showOnMapBtn, nearby, randomBtn]) {
       el.hidden = true;
     }
     return;
@@ -793,8 +794,9 @@ function renderShot(i) {
   detailTaken.hidden = false;
 
   // Pointless with one screenshot, so the whole row goes rather than sitting
-  // there permanently disabled.
+  // there permanently disabled. Same for jumping to a random *other* pin.
   shotNav.hidden = shots.length < 2;
+  randomBtn.hidden = shots.length < 2;
   shotPos.textContent = `${shotIndex + 1} / ${shots.length}`;
   prevBtn.disabled = shotIndex === 0;
   nextBtn.disabled = shotIndex === shots.length - 1;
@@ -875,7 +877,7 @@ function showPanel(which) {
    zoomed-out end, centring alone would move almost nothing. */
 const SHOW_ON_MAP_SCALE = 1;
 
-showOnMapBtn.addEventListener("click", () => {
+function showOpenShotOnMap() {
   if (!openShot || !manifest) return;
 
   scale = Math.max(scale, Math.min(MAX_SCALE, SHOW_ON_MAP_SCALE));
@@ -883,6 +885,23 @@ showOnMapBtn.addEventListener("click", () => {
   panX = stage.clientWidth / 2 - mx * scale;
   panY = stage.clientHeight / 2 - my * scale;
   applyTransform(); // clamps both, so an edge pin stays inside the map
+}
+
+showOnMapBtn.addEventListener("click", showOpenShotOnMap);
+
+/* Somewhere else on the map, chosen from the pins rather than from the world:
+   most of an 11360-block map is terrain nobody has photographed, so a random
+   *coordinate* would usually land on nothing worth looking at. */
+randomBtn.addEventListener("click", () => {
+  if (shots.length < 2) return;
+
+  // Uniform over the other shots — draw from a range one shorter and step
+  // over the current index, rather than re-rolling until it differs.
+  let i = Math.floor(Math.random() * (shots.length - 1));
+  if (i >= shotIndex) i++;
+
+  showShot(i);
+  showOpenShotOnMap();
 });
 
 /* ---- admin delete (keyboard only) --------------------------------------
