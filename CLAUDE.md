@@ -150,6 +150,24 @@ is a no-op — not just hidden — whenever `#detail` isn't the visible panel,
 collide with editing X/Z/caption or typing anywhere else on the page. Same
 `DELETE /screenshots/:id` + `ADMIN_TOKEN` flow as before underneath.
 
+**UI sounds are synthesised, not sampled** (`frontend/public/sfx.js`, loaded
+before `app.js` so `playSound()` is defined). Ported from remistats.net, which
+has no audio files either — every sound is oscillators and gain envelopes
+through a shared compressor and a procedurally generated convolver reverb, so
+there is nothing to host and no asset licensing question. Six events: `CLICK`,
+`MENU_OPEN`, `MENU_CLOSE`, `SUCCESS`, `ERROR`, `TRANSITION`. The reference's
+elaborate ones (camera shutter, harp, ratchet) were deliberately left out.
+
+The `AudioContext` is built on first `playSound()`, never at load — one
+created before any interaction just sits suspended and browsers warn about it.
+`playSound` is fire-and-forget and swallows failures: a browser refusing to
+play is not worth interrupting the interaction that triggered it.
+
+**There is no mute control, by request** — browsers play nothing before a user
+gesture, and a tab can be muted from the tab strip. Pin *hover* is deliberately
+silent: pins cluster tightly at low zoom, so sweeping across them would be
+noisy even with a throttle.
+
 Two textures are ported from the reference site: its **plus tile** on the page
 background (`#app::before`, 40px, 5% opacity — on a pseudo-element because a
 background layer can't carry its own opacity) and its **4px dot grid** on

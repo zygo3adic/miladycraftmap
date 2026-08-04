@@ -726,6 +726,7 @@ function renderPins(shots) {
     pin.addEventListener("focus", () => preload(shot));
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
+      playSound("CLICK");
       showShot(shots.indexOf(shot));
     });
     pinLayer.appendChild(pin);
@@ -825,7 +826,10 @@ function renderNearby(shot) {
     item.type = "button";
     item.className = "nearby-item";
     item.title = s.caption || `Screenshot at ${s.x}, ${s.z}`;
-    item.addEventListener("click", () => showShot(shots.indexOf(s)));
+    item.addEventListener("click", () => {
+      playSound("TRANSITION");
+      showShot(shots.indexOf(s));
+    });
     item.addEventListener("pointerenter", () => preload(s));
 
     const thumb = document.createElement("img");
@@ -853,8 +857,14 @@ function showShot(i) {
   showPanel(detail);
 }
 
-prevBtn.addEventListener("click", () => showShot(shotIndex - 1));
-nextBtn.addEventListener("click", () => showShot(shotIndex + 1));
+prevBtn.addEventListener("click", () => {
+  playSound("TRANSITION");
+  showShot(shotIndex - 1);
+});
+nextBtn.addEventListener("click", () => {
+  playSound("TRANSITION");
+  showShot(shotIndex + 1);
+});
 
 // Same idea as hovering a pin: the arrow you're reaching for tells us which
 // screenshot is about to be wanted.
@@ -887,13 +897,17 @@ function showOpenShotOnMap() {
   applyTransform(); // clamps both, so an edge pin stays inside the map
 }
 
-showOnMapBtn.addEventListener("click", showOpenShotOnMap);
+showOnMapBtn.addEventListener("click", () => {
+  playSound("CLICK");
+  showOpenShotOnMap();
+});
 
 /* Somewhere else on the map, chosen from the pins rather than from the world:
    most of an 11360-block map is terrain nobody has photographed, so a random
    *coordinate* would usually land on nothing worth looking at. */
 randomBtn.addEventListener("click", () => {
   if (shots.length < 2) return;
+  playSound("TRANSITION");
 
   // Uniform over the other shots — draw from a range one shorter and step
   // over the current index, rather than re-rolling until it differs.
@@ -957,15 +971,20 @@ function setPicking(on) {
 }
 
 document.getElementById("addBtn").addEventListener("click", () => {
+  playSound("MENU_OPEN");
   showPanel(form);
 });
 
 document.getElementById("formClose").addEventListener("click", () => {
+  playSound("MENU_CLOSE");
   showPanel(detail);
   setPicking(false);
 });
 
-pickBtn.addEventListener("click", () => setPicking(!picking));
+pickBtn.addEventListener("click", () => {
+  playSound("CLICK");
+  setPicking(!picking);
+});
 
 /* ---- ScreenshotSettings filename parsing --------------------------------
    Players set the mod's naming scheme to <player>_<datetime>_<x>_<y>_<z>.
@@ -1079,6 +1098,7 @@ submitBtn.addEventListener("click", async () => {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
 
+    playSound("SUCCESS");
     say("Added to the map.", "ok");
     fileInput.value = "";
     captionInput.value = "";
@@ -1088,6 +1108,7 @@ submitBtn.addEventListener("click", async () => {
     coordHint.hidden = true;
     await load();
   } catch (err) {
+    playSound("ERROR");
     say(err.message, "err");
   } finally {
     submitBtn.disabled = false;
@@ -1182,6 +1203,7 @@ function renderLayerSwitch() {
     btn.setAttribute("aria-pressed", String(l.id === layer));
     btn.addEventListener("click", async () => {
       if (l.id === layer) return;
+      playSound("CLICK");
       btn.disabled = true;
       try {
         await setLayer(l.id);
