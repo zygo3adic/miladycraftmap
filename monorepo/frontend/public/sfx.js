@@ -117,26 +117,57 @@ function arpeggio(notes, { master, step, attack, peak, hold = 0, tail, stop }) {
   });
 }
 
-// Two square blips, a third apart. The workhorse button sound.
+/* Two blips a third apart — the workhorse button sound.
+
+   Softened from the reference, which used square waves gated on and off with
+   setValueAtTime. Square is buzzy to begin with, and switching a waveform on
+   at full amplitude is a step discontinuity, which is literally a click on top
+   of the intended one. Triangle carries far less high harmonic content, and a
+   few milliseconds of attack plus an exponential tail removes the edge at both
+   ends. Same two notes and spacing, so it still reads as the same sound. */
 function click() {
   const t = ctx.currentTime;
-  const a = osc(523.25, "square");
-  const b = osc(659.25, "square");
+  [[523.25, t], [659.25, t + 0.05]].forEach(([freq, at]) => {
+    const o = osc(freq, "triangle");
+    const g = gain(0);
+
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.07, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.001, at + 0.07);
+
+    o.connect(g);
+    route(g, { withReverb: true });
+    o.start(at);
+    o.stop(at + 0.08);
+  });
+}
+
+/* Hover, straight from the reference: a soft triangle blip that walks through
+   four notes so sweeping across a row plays a little run rather than the same
+   note over and over. The walk resets once the pointer has been still for a
+   second, so each new sweep starts from the root. */
+const HOVER_STEPS = [0, 2, -2, 5];
+let hoverStep = 0;
+let hoverAt = 0;
+
+function hover() {
+  const now = Date.now();
+  hoverStep = now - hoverAt > 1000 ? 0 : (hoverStep + 1) % HOVER_STEPS.length;
+  hoverAt = now;
+
+  const t = ctx.currentTime;
+  const freq = 440 * Math.pow(2, HOVER_STEPS[hoverStep] / 12);
+  const o = osc(freq, "triangle");
   const g = gain(0);
 
-  a.connect(g);
-  b.connect(g);
-  route(g, { withReverb: false });
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.08, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
 
-  g.gain.setValueAtTime(0.1, t);
-  g.gain.setValueAtTime(0, t + 0.04);
-  g.gain.setValueAtTime(0.1, t + 0.05);
-  g.gain.setValueAtTime(0, t + 0.09);
-
-  a.start(t);
-  a.stop(t + 0.04);
-  b.start(t + 0.05);
-  b.stop(t + 0.09);
+  o.connect(g);
+  route(g, { withReverb: true });
+  o.start(t);
+  o.stop(t + 0.17);
 }
 
 // Rising major arpeggio for a panel appearing, falling for it going away.
@@ -206,6 +237,7 @@ function transition() {
 
 const SOUNDS = {
   CLICK: click,
+  HOVER: hover,
   MENU_OPEN: menuOpen,
   MENU_CLOSE: menuClose,
   SUCCESS: success,
@@ -213,11 +245,26 @@ const SOUNDS = {
   TRANSITION: transition,
 };
 
+/* Hover fires per element entered, so a quick sweep would otherwise stack a
+   dozen voices at once. Checked before awaiting the context, so a throttled
+   hover costs nothing at all. */
+const THROTTLE_MS = { HOVER: 100 };
+const lastPlayed = new Map();
+
+function throttled(name) {
+  const ms = THROTTLE_MS[name];
+  if (!ms) return false;
+  const now = Date.now();
+  if (now - (lastPlayed.get(name) || 0) < ms) return true;
+  lastPlayed.set(name, now);
+  return false;
+}
+
 /* Fire-and-forget: nothing here is worth interrupting the interaction that
    triggered it, so a browser that refuses to play just stays quiet. */
 async function playSound(name) {
   const make = SOUNDS[name];
-  if (!make) return;
+  if (!make || throttled(name)) return;
   try {
     if (await ready()) make();
   } catch {

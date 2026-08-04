@@ -830,7 +830,10 @@ function renderNearby(shot) {
       playSound("TRANSITION");
       showShot(shots.indexOf(s));
     });
-    item.addEventListener("pointerenter", () => preload(s));
+    item.addEventListener("pointerenter", () => {
+      playSound("HOVER");
+      preload(s);
+    });
 
     const thumb = document.createElement("img");
     thumb.className = "nearby-thumb";

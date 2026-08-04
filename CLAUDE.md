@@ -154,9 +154,23 @@ collide with editing X/Z/caption or typing anywhere else on the page. Same
 before `app.js` so `playSound()` is defined). Ported from remistats.net, which
 has no audio files either — every sound is oscillators and gain envelopes
 through a shared compressor and a procedurally generated convolver reverb, so
-there is nothing to host and no asset licensing question. Six events: `CLICK`,
-`MENU_OPEN`, `MENU_CLOSE`, `SUCCESS`, `ERROR`, `TRANSITION`. The reference's
-elaborate ones (camera shutter, harp, ratchet) were deliberately left out.
+there is nothing to host and no asset licensing question. Seven events:
+`CLICK`, `HOVER`, `MENU_OPEN`, `MENU_CLOSE`, `SUCCESS`, `ERROR`, `TRANSITION`.
+The reference's elaborate ones (camera shutter, harp, ratchet) were
+deliberately left out.
+
+**`CLICK` is softened from the reference on purpose.** The original gates two
+*square* oscillators on and off with bare `setValueAtTime`: square is buzzy,
+and switching a waveform on at full amplitude is a step discontinuity, which
+is an audible click on top of the intended one. It uses triangles with a few
+ms of attack and an exponential tail instead — same two notes and spacing, so
+it still reads as the same sound. Don't "restore" the square version.
+
+`HOVER` walks four notes (`HOVER_STEPS`) so sweeping a row plays a run rather
+than one note repeated, resetting to the root after a second of stillness. It
+is throttled to 100ms in `THROTTLE_MS`, checked *before* awaiting the context
+so a throttled hover costs nothing — without that, one sweep stacks a dozen
+voices at once.
 
 The `AudioContext` is built on first `playSound()`, never at load — one
 created before any interaction just sits suspended and browsers warn about it.
@@ -166,7 +180,8 @@ play is not worth interrupting the interaction that triggered it.
 **There is no mute control, by request** — browsers play nothing before a user
 gesture, and a tab can be muted from the tab strip. Pin *hover* is deliberately
 silent: pins cluster tightly at low zoom, so sweeping across them would be
-noisy even with a throttle.
+noisy even with the throttle. The nearby thumbnails do sound on hover, since
+there are at most six of them in a fixed row.
 
 Two textures are ported from the reference site: its **plus tile** on the page
 background (`#app::before`, 40px, 5% opacity — on a pseudo-element because a
