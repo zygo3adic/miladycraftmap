@@ -537,11 +537,23 @@ img.is-loading {
 }
 #readout .v:last-child { margin-right: 0; }
 
-/* Just a row — the bordered tray it used to sit in read as a box inside the
-   header's box. The buttons carry their own edges instead. */
+/* Just rows — the bordered tray they used to sit in read as a box inside the
+   header's box. The buttons carry their own edges instead.
+
+   Two groups, which world and how it's drawn, separated by a rule rather than
+   a gap so it's clear they're different questions and not one long row. */
+#dimSwitch,
 #layerSwitch {
   display: flex;
   gap: 6px;
+}
+#layerSwitch:not([hidden]) + #readout,
+#dimSwitch:not([hidden]) + #layerSwitch:not([hidden]) {
+  margin-left: 0;
+}
+#dimSwitch:not([hidden]) + #layerSwitch:not([hidden]) {
+  padding-left: 10px;
+  border-left: 1px solid var(--border-light);
 }
 
 /* ---- buttons ---------------------------------------------------------- */
@@ -697,7 +709,8 @@ button.close:active { transform: none; box-shadow: none; }
 }
 #form label:first-of-type { margin-top: 0; }
 
-#form input {
+#form input,
+#form select {
   width: 100%;
   padding: 8px 10px;
   color: var(--text);
@@ -707,7 +720,8 @@ button.close:active { transform: none; box-shadow: none; }
   font-family: var(--mono);
   font-size: 13px;
 }
-#form input:focus-visible {
+#form input:focus-visible,
+#form select:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px hsla(var(--theme-h), 60%, 45%, 0.18);

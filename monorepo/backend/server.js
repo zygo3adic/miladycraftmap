@@ -63,6 +63,17 @@ await pool.query(`
   ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS player TEXT
 `);
 
+/* Which world the shot was taken in. Coordinates only mean anything within a
+   dimension — Overworld (735, 3980) and End (735, 3980) are unrelated places —
+   so every pin has to be filtered by this before it goes on a map.
+   NOT NULL DEFAULT backfills the rows that predate the column, which were all
+   Overworld, and the mod's filename carries no dimension so the uploader
+   picks it. */
+await pool.query(`
+  ALTER TABLE screenshots
+    ADD COLUMN IF NOT EXISTS dimension TEXT NOT NULL DEFAULT 'overworld'
+`);
+
 /* The stored extension decides the Content-Type this origin later serves the
    file with, so it must come from a type we accepted — never from the
    uploaded name. Both are client-controlled: a file named "x.html" declared
@@ -182,7 +193,7 @@ app.get("/screenshots", async (req, res) => {
       // The list on the site reads as a feed of what's been added, so the
       // order has to be one every row actually has; taken_at is null for old
       // rows and for filenames with no readable date. id breaks ties.
-      `SELECT id, filename, x, z, caption, created_at, taken_at, player
+      `SELECT id, filename, x, z, caption, created_at, taken_at, player, dimension
          FROM screenshots
         ORDER BY created_at DESC, id DESC`
     );
@@ -203,6 +214,12 @@ const TAKEN_AT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 // stored. Same rule as taken_at: never a reason to reject the upload.
 const PLAYER = /^[A-Za-z0-9_]{1,16}$/;
 
+/* Anything unrecognised falls back to the Overworld rather than being stored
+   as-is: an unknown dimension has no map to draw it on, so the pin would
+   simply vanish. Extend this when a new dimension's tiles land. */
+const DIMENSIONS = new Set(["overworld", "end"]);
+const DEFAULT_DIMENSION = "overworld";
+
 // multipart/form-data: image (file), x, z, caption, taken_at, player
 app.post("/submit", upload.single("image"), async (req, res) => {
   if (!req.file) {
@@ -216,6 +233,8 @@ app.post("/submit", upload.single("image"), async (req, res) => {
   const takenAt = TAKEN_AT.test(takenRaw) ? takenRaw : null;
   const playerRaw = (req.body.player ?? "").toString().trim();
   const player = PLAYER.test(playerRaw) ? playerRaw : null;
+  const dimensionRaw = (req.body.dimension ?? "").toString().trim();
+  const dimension = DIMENSIONS.has(dimensionRaw) ? dimensionRaw : DEFAULT_DIMENSION;
 
   if (!Number.isInteger(x) || !Number.isInteger(z)) {
     fs.unlink(req.file.path, () => {});
@@ -238,10 +257,10 @@ app.post("/submit", upload.single("image"), async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `INSERT INTO screenshots (filename, x, z, caption, taken_at, player)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, filename, x, z, caption, created_at, taken_at, player`,
-      [req.file.filename, x, z, caption || null, takenAt, player]
+      `INSERT INTO screenshots (filename, x, z, caption, taken_at, player, dimension)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, filename, x, z, caption, created_at, taken_at, player, dimension`,
+      [req.file.filename, x, z, caption || null, takenAt, player, dimension]
     );
     res.status(201).json(rows[0]);
   } catch (err) {

@@ -1,7 +1,18 @@
 const CFG = window.CONFIG || {};
 const API = CFG.apiUrl || "";
-const ORIGIN_X = CFG.originX || 0;
-const ORIGIN_Z = CFG.originZ || 0;
+
+/* The origin is per dimension, not per site: it's the world coordinate of
+   that render's top-left pixel, and the Overworld and the End are separate
+   worlds. Set when the layer changes, since every coordinate conversion
+   below depends on which world is currently drawn. */
+let originX = 0;
+let originZ = 0;
+
+function applyOrigin(dimension) {
+  const origin = (CFG.origins && CFG.origins[dimension]) || {};
+  originX = origin.x || 0;
+  originZ = origin.z || 0;
+}
 
 const MAX_SCALE = 8;
 const TILE_MARGIN = 1; // extra tiles to prefetch past the viewport edge
@@ -13,6 +24,7 @@ const tilesLayer = document.getElementById("tiles");
 const pinLayer = document.getElementById("pins");
 const ghost = document.getElementById("ghost");
 const mapError = document.getElementById("mapError");
+const dimSwitch = document.getElementById("dimSwitch");
 const layerSwitch = document.getElementById("layerSwitch");
 const countEl = document.getElementById("count");
 const rx = document.getElementById("rx");
@@ -40,6 +52,8 @@ const shotPos = document.getElementById("shotPos");
 const prevBtn = document.getElementById("prevBtn");
 const nextBtn = document.getElementById("nextBtn");
 const fileInput = document.getElementById("file");
+const dimField = document.getElementById("dimField");
+const fdim = document.getElementById("fdim");
 const fx = document.getElementById("fx");
 const fz = document.getElementById("fz");
 const coordHint = document.getElementById("coordHint");
@@ -54,19 +68,34 @@ let panY = 0;
 let picking = false;
 let openPin = null;
 let openShot = null;
-let shots = [];       // newest submission first, straight from the API
+let allShots = [];    // newest submission first, straight from the API
+let shots = [];       // just the ones in the dimension currently on screen
 let shotIndex = -1;   // which of them the viewer is showing
 const pinsById = new Map(); // shot id -> pin button, so the viewer can highlight it
 
-/* Each layer is its own tile pyramid under tiles/<id>/, all rendered from
-   the same world bounds so switching never moves the view. Adding one is
-   a line here plus a make-tiles.py run. */
+/* Each layer is its own tile pyramid under tiles/<id>/. Layers sharing a
+   dimension must be rendered from the same world bounds — they're the same
+   place drawn differently, which is what lets Day/Night keep the view and the
+   pins. Different dimensions are different worlds: separate origins, separate
+   pins, and no shared view.
+
+   Adding the End is an entry here plus a make-tiles.py run, and setting
+   END_ORIGIN_X / END_ORIGIN_Z in Railway:
+     { id: "end", label: "End", dimension: "end" }
+   It has no day/night cycle, so it stays a single render. */
+const DIMENSION_LABELS = { overworld: "Overworld", end: "End" };
+
 const LAYERS = [
-  { id: "default", label: "Day" },
-  { id: "night", label: "Night" },
+  { id: "default", label: "Day", dimension: "overworld" },
+  { id: "night", label: "Night", dimension: "overworld" },
 ];
 
+const layerById = (id) => LAYERS.find((l) => l.id === id);
+const dimensionsInUse = () => [...new Set(LAYERS.map((l) => l.dimension))];
+const layersIn = (dimension) => LAYERS.filter((l) => l.dimension === dimension);
+
 let layer = LAYERS[0].id;
+let dimension = LAYERS[0].dimension;
 let manifest = null; // {tileSize, levels, width, height, levelInfo:[{level,cols,rows,width,height}]}
 const manifests = new Map(); // layer id -> manifest
 const renderedTiles = new Map(); // "z-x-y" -> <img>
@@ -75,13 +104,13 @@ const renderedTiles = new Map(); // "z-x-y" -> <img>
    The map is 1:1, one pixel per block, so converting is pure offset:
    the world coordinate of the image's top-left pixel is the origin.   */
 
-const worldToMap = (x, z) => [x - ORIGIN_X, z - ORIGIN_Z];
+const worldToMap = (x, z) => [x - originX, z - originZ];
 
 function screenToWorld(clientX, clientY) {
   const box = stage.getBoundingClientRect();
   const mapX = (clientX - box.left - panX) / scale;
   const mapY = (clientY - box.top - panY) / scale;
-  return [Math.round(mapX + ORIGIN_X), Math.round(mapY + ORIGIN_Z)];
+  return [Math.round(mapX + originX), Math.round(mapY + originZ)];
 }
 
 /* The smallest zoom at which the map still covers the whole stage — "cover"
@@ -973,8 +1002,25 @@ function setPicking(on) {
   if (!on) ghost.hidden = true;
 }
 
+/* Offers only worlds that actually have a map, so a screenshot can't be filed
+   somewhere it would be invisible. Defaults to whichever world is on screen —
+   if you're looking at the End, that's almost certainly where the shot is. */
+function renderDimensionField() {
+  const dimensions = dimensionsInUse();
+  dimField.hidden = dimensions.length < 2;
+  fdim.replaceChildren();
+  for (const d of dimensions) {
+    const option = document.createElement("option");
+    option.value = d;
+    option.textContent = DIMENSION_LABELS[d] || d;
+    fdim.appendChild(option);
+  }
+  fdim.value = dimension;
+}
+
 document.getElementById("addBtn").addEventListener("click", () => {
   playSound("MENU_OPEN");
+  renderDimensionField();
   showPanel(form);
 });
 
@@ -1093,6 +1139,9 @@ submitBtn.addEventListener("click", async () => {
   body.append("caption", captionInput.value);
   if (takenAt) body.append("taken_at", takenAt);
   if (player) body.append("player", player);
+  // Whichever world the picker offered; falls back to the one on screen when
+  // the field is hidden because only one world has a map.
+  body.append("dimension", fdim.value || dimension);
 
   submitBtn.disabled = true;
   say("Uploading…");
@@ -1120,22 +1169,37 @@ submitBtn.addEventListener("click", async () => {
 
 /* ---- startup -------------------------------------------------------- */
 
+/* Everything downstream — pins, the viewer, nearby, random — works off the
+   current dimension only. Coordinates aren't comparable across worlds, so a
+   pin from another dimension on this map would be pointing at an unrelated
+   place, and a distance to it would be meaningless.
+
+   `keepOpen` holds the viewer on the same screenshot across a reload; a
+   dimension change passes false, since that shot isn't in this world. */
+function applyDimensionFilter({ keepOpen = true } = {}) {
+  // Rows written before the dimension column are Overworld, and the backend
+  // defaults the column, but a cached response could still lack the field.
+  shots = allShots.filter((s) => (s.dimension || "overworld") === dimension);
+  renderPins(shots);
+
+  let i = keepOpen && openShot ? shots.findIndex((s) => s.id === openShot.id) : -1;
+  if (i < 0) i = !keepOpen || shotIndex < 0 ? 0 : shotIndex;
+  renderShot(i);
+}
+
 async function load() {
   try {
     const res = await fetch(`${API}/screenshots`);
     if (!res.ok) throw new Error(String(res.status));
-    shots = await res.json();
-    renderPins(shots);
-
+    allShots = await res.json();
     // Stay on whatever was being viewed if it survived the reload; otherwise
     // hold the position (so deleting lands on the next one along), and on
     // first load that leaves index 0 — the most recent submission.
-    let i = openShot ? shots.findIndex((s) => s.id === openShot.id) : -1;
-    if (i < 0) i = shotIndex < 0 ? 0 : shotIndex;
-    renderShot(i);
+    applyDimensionFilter();
   } catch (err) {
     console.error("Could not load screenshots:", err);
     countEl.textContent = "can't reach the API";
+    allShots = [];
     shots = [];
     renderShot(0);
     detailEmpty.textContent = "Can't reach the API, so screenshots are unavailable.";
@@ -1177,8 +1241,13 @@ async function setLayer(id, { fit = false } = {}) {
     manifests.set(id, m);
   }
 
+  const nextDimension = layerById(id).dimension;
+  const changedWorld = nextDimension !== dimension;
+
   layer = id;
+  dimension = nextDimension;
   manifest = m;
+  applyOrigin(dimension); // every coordinate conversion below depends on this
   localStorage.setItem("mapLayer", id);
 
   // The outgoing layer's tiles are the wrong imagery, not just the wrong
@@ -1191,32 +1260,66 @@ async function setLayer(id, { fit = false } = {}) {
   renderBackdrop();
   updateBackdrop(); // nothing above it yet, so it has to be showing
 
-  // Switching keeps the current view; only the first load frames the map.
-  if (fit) fitMap();
+  /* Restyling the same world keeps the view; moving to another world can't,
+     because the coordinates underneath mean something else. Re-frame and
+     swap the pins for that world's. */
+  if (fit || changedWorld) fitMap();
   else applyTransform();
+  if (changedWorld) applyDimensionFilter({ keepOpen: false });
 }
 
-function renderLayerSwitch() {
+/* One button that swaps to `target`, shared by both rows: picking a dimension
+   and picking a style are the same operation underneath — load a layer. */
+function switchButton(target, { label, pressed }) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "layerBtn";
+  btn.textContent = label;
+  btn.setAttribute("aria-pressed", String(pressed));
+  btn.addEventListener("click", async () => {
+    if (pressed) return;
+    playSound("CLICK");
+    btn.disabled = true;
+    try {
+      await setLayer(target);
+      renderSwitchers();
+    } catch (err) {
+      console.error(`Could not load the ${label} layer:`, err);
+      btn.disabled = false;
+    }
+  });
+  return btn;
+}
+
+/* Two rows: which world, then how it's drawn. Each hides when it has nothing
+   to offer — with only the Overworld built there's no world to choose, and
+   the End has no day/night so it will have no style to choose. */
+function renderSwitchers() {
+  const dimensions = dimensionsInUse();
+  const styles = layersIn(dimension);
+
+  dimSwitch.replaceChildren();
+  dimSwitch.hidden = dimensions.length < 2;
+  if (!dimSwitch.hidden) {
+    for (const d of dimensions) {
+      // Entering a world lands on its first layer; leaving and returning
+      // doesn't try to remember which style you had there.
+      dimSwitch.appendChild(switchButton(layersIn(d)[0].id, {
+        label: DIMENSION_LABELS[d] || d,
+        pressed: d === dimension,
+      }));
+    }
+  }
+
   layerSwitch.replaceChildren();
-  for (const l of LAYERS) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "layerBtn";
-    btn.textContent = l.label;
-    btn.setAttribute("aria-pressed", String(l.id === layer));
-    btn.addEventListener("click", async () => {
-      if (l.id === layer) return;
-      playSound("CLICK");
-      btn.disabled = true;
-      try {
-        await setLayer(l.id);
-        renderLayerSwitch();
-      } catch (err) {
-        console.error(`Could not load the ${l.label} layer:`, err);
-        btn.disabled = false;
-      }
-    });
-    layerSwitch.appendChild(btn);
+  layerSwitch.hidden = styles.length < 2;
+  if (!layerSwitch.hidden) {
+    for (const l of styles) {
+      layerSwitch.appendChild(switchButton(l.id, {
+        label: l.label,
+        pressed: l.id === layer,
+      }));
+    }
   }
 }
 
@@ -1240,7 +1343,7 @@ async function start() {
       return;
     }
   }
-  renderLayerSwitch();
+  renderSwitchers();
 }
 
 start();

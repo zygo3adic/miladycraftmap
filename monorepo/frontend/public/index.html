@@ -29,7 +29,8 @@
     <main class="module" id="mapModule">
       <div class="module-header">
         <h1 class="module-title">World map</h1>
-        <div id="layerSwitch" role="group" aria-label="Map layer"></div>
+        <div id="dimSwitch" role="group" aria-label="Dimension" hidden></div>
+        <div id="layerSwitch" role="group" aria-label="Map style"></div>
         <div id="readout" role="status" aria-live="off">
           <span class="k">X</span><span id="rx" class="v">—</span>
           <span class="k">Z</span><span id="rz" class="v">—</span>
@@ -106,6 +107,13 @@
         <div class="module-body">
           <label for="file">Screenshot</label>
           <input id="file" type="file" accept="image/png,image/jpeg,image/webp">
+
+          <!-- The mod's filename carries no dimension, so it has to be chosen.
+               Hidden while only one world has a map to pin onto. -->
+          <div id="dimField" hidden>
+            <label for="fdim">Dimension</label>
+            <select id="fdim"></select>
+          </div>
 
           <div class="row">
             <span>

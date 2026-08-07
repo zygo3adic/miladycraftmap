@@ -5,13 +5,28 @@ const app = express();
 const PORT = process.env.PORT || 8080;
 const PUBLIC_DIR = path.join(import.meta.dirname, "public");
 
-// Runtime config, so the map origin and API address can change
+const int = (value) => Number.parseInt(value ?? "0", 10) || 0;
+
+// Runtime config, so the map origins and API address can change
 // without rebuilding anything.
 app.get("/config.js", (req, res) => {
   const config = {
     apiUrl: (process.env.API_URL || "").replace(/\/+$/, ""),
-    originX: Number.parseInt(process.env.MAP_ORIGIN_X ?? "0", 10) || 0,
-    originZ: Number.parseInt(process.env.MAP_ORIGIN_Z ?? "0", 10) || 0,
+    /* One origin per dimension — the world coordinate of that render's
+       top-left pixel. They're separate worlds, so a single pair can't serve
+       both. The Overworld keeps the existing MAP_ORIGIN_* names, which are
+       already set in Railway; END_ORIGIN_* stays 0/0 until that render
+       exists, at which point it has to be set or every End pin is offset. */
+    origins: {
+      overworld: {
+        x: int(process.env.MAP_ORIGIN_X),
+        z: int(process.env.MAP_ORIGIN_Z),
+      },
+      end: {
+        x: int(process.env.END_ORIGIN_X),
+        z: int(process.env.END_ORIGIN_Z),
+      },
+    },
   };
   res.set("Cache-Control", "no-store");
   res.type("application/javascript").send(`window.CONFIG=${JSON.stringify(config)};`);

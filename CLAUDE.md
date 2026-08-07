@@ -385,28 +385,54 @@ and out during a fast zoom. Panning is likewise immediate, just coalesced to
 one update per frame. Outgoing tiles are kept until the incoming level has
 finished loading, so a zoom never drops to the underlay unnecessarily.
 
-### Layers
+### Layers and dimensions
 
 Each layer is a separate pyramid under `frontend/public/tiles/<layer>/`, all
-committed. `default` (day) and `night` exist; a topographical one is planned.
-The `LAYERS` array at the top of `app.js` drives the switcher buttons, and the
-chosen layer is remembered in `localStorage`.
+committed. Every entry in `LAYERS` (top of `app.js`) declares a `dimension`.
+`default` (day) and `night` are two renderings of the **overworld**; the End
+is planned as a single layer, since it has no day/night cycle. (A
+topographical layer was considered and dropped in favour of the End.)
 
-Every layer must be rendered from the **same world bounds at the same
-resolution**, so all pyramids share one geometry and one origin. That's what
-lets a layer switch keep the current pan/zoom and leaves the pin math
-untouched. A layer rendered from different bounds would silently misplace
-every pin on that layer only.
+**Layers sharing a dimension must be rendered from the same world bounds at
+the same resolution** — they're the same place drawn differently, which is
+what lets Day/Night keep the pan/zoom and the pins. A layer rendered from
+different bounds would silently misplace every pin on that layer only.
 
-Adding a layer:
+**Different dimensions are different worlds** and share nothing:
+
+- Each has its own origin, served per-dimension by `config.js` from
+  `MAP_ORIGIN_X/Z` (overworld) and `END_ORIGIN_X/Z` (end). `applyOrigin()`
+  swaps them on every layer change; every coordinate conversion depends on it.
+- Pins are filtered by `dimension` (`applyDimensionFilter`). Coordinates
+  aren't comparable across worlds — overworld (735, 3980) and end (735, 3980)
+  are unrelated places — so `shots` holds only the current world's, and the
+  viewer, nearby and random all inherit that scoping.
+- Switching dimension re-fits the view instead of preserving it, and resets
+  the viewer, because the coordinates underneath now mean something else.
+- Pyramids in different dimensions may be different sizes; the tile code
+  already reads `width`/`height` from each layer's own manifest.
+
+The switcher is two rows, world then style, each hidden when it has nothing to
+offer — so with only the overworld built there's no dimension row, and the End
+will have no style row.
+
+`screenshots.dimension` is `NOT NULL DEFAULT 'overworld'`, which backfilled the
+rows written before it. The mod's filename carries **no** dimension and it
+can't be inferred, so the upload form asks; the field is hidden while only one
+world has a map. The backend falls back to `overworld` for anything not in its
+`DIMENSIONS` set, since an unknown dimension has no map to draw the pin on.
+
+Adding the End:
 
 ```
-python make-tiles.py frontend/public/MAPTOPO.png frontend/public/tiles/topo
+python make-tiles.py frontend/public/MAPEND.png frontend/public/tiles/end
 ```
 
-then add `{ id: "topo", label: "Topo" }` to `LAYERS`. The source PNGs stay out
-of git (`.gitignore` has `frontend/public/MAP*.png`) — only the tiles are
-committed.
+then add `{ id: "end", label: "End", dimension: "end" }` to `LAYERS` **and set
+`END_ORIGIN_X` / `END_ORIGIN_Z` in Railway** — they default to 0/0, which will
+offset every End pin until the render's true top-left is set. The source PNGs
+stay out of git (`.gitignore` has `frontend/public/MAP*.png`) — only the tiles
+are committed.
 
 ## Decisions already made
 
