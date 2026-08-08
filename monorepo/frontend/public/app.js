@@ -79,15 +79,15 @@ const pinsById = new Map(); // shot id -> pin button, so the viewer can highligh
    pins. Different dimensions are different worlds: separate origins, separate
    pins, and no shared view.
 
-   Adding the End is an entry here plus a make-tiles.py run, and setting
-   END_ORIGIN_X / END_ORIGIN_Z in Railway:
-     { id: "end", label: "End", dimension: "end" }
-   It has no day/night cycle, so it stays a single render. */
+   The End is a single layer: it has no day/night cycle, so there's only one
+   way to draw it, and its pyramid is a different size (11328 vs 11360) —
+   fine, since geometry is read per layer from its own manifest. */
 const DIMENSION_LABELS = { overworld: "Overworld", end: "End" };
 
 const LAYERS = [
   { id: "default", label: "Day", dimension: "overworld" },
   { id: "night", label: "Night", dimension: "overworld" },
+  { id: "end", label: "End", dimension: "end" },
 ];
 
 const layerById = (id) => LAYERS.find((l) => l.id === id);

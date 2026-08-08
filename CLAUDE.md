@@ -422,17 +422,22 @@ can't be inferred, so the upload form asks; the field is hidden while only one
 world has a map. The backend falls back to `overworld` for anything not in its
 `DIMENSIONS` set, since an unknown dimension has no map to draw the pin on.
 
-Adding the End:
+The End render is **11328 x 11328**, not 11360 like the overworld — a
+two-chunk difference, and harmless, because geometry is read per layer. Its
+origin is `-5664 / -5664`, set on the **frontend** service as `END_ORIGIN_X` /
+`END_ORIGIN_Z`.
 
-```
-python make-tiles.py frontend/public/MAPEND.png frontend/public/tiles/end
-```
+That origin was derived, not guessed: the render is centred on world (0, 0),
+so its top-left is half its width out, `11328 / 2 = 5664`. It's also
+chunk-aligned (`-5664 / 16 = -354`), matching the overworld's `-5680` being
+`-355` chunks — a useful sanity check, since an origin that isn't a multiple
+of 16 is usually a misread and offsets every pin in that world.
 
-then add `{ id: "end", label: "End", dimension: "end" }` to `LAYERS` **and set
-`END_ORIGIN_X` / `END_ORIGIN_Z` in Railway** — they default to 0/0, which will
-offset every End pin until the render's true top-left is set. The source PNGs
-stay out of git (`.gitignore` has `frontend/public/MAP*.png`) — only the tiles
-are committed.
+Adding a further dimension: run `make-tiles.py` into
+`frontend/public/tiles/<id>/`, add a `LAYERS` entry with its `dimension`, add
+that dimension to `DIMENSION_LABELS` and to the backend's `DIMENSIONS` set,
+and set its origin variables. Source PNGs stay out of git (`.gitignore` has
+`frontend/public/MAP*.png`) — only the tiles are committed.
 
 ## Decisions already made
 
