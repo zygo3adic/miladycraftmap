@@ -547,10 +547,9 @@ img.is-loading {
   display: flex;
   gap: 6px;
 }
-#layerSwitch:not([hidden]) + #readout,
-#dimSwitch:not([hidden]) + #layerSwitch:not([hidden]) {
-  margin-left: 0;
-}
+/* Nothing here may touch #readout's `margin-left: auto` — that's what holds it
+   against the right edge, so the coordinates sit in the same place whichever
+   world is showing rather than shifting with the number of switcher rows. */
 #dimSwitch:not([hidden]) + #layerSwitch:not([hidden]) {
   padding-left: 10px;
   border-left: 1px solid var(--border-light);
