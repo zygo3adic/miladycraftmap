@@ -82,11 +82,19 @@ const pinsById = new Map(); // shot id -> pin button, so the viewer can highligh
    The End is a single layer: it has no day/night cycle, so there's only one
    way to draw it, and its pyramid is a different size (11328 vs 11360) —
    fine, since geometry is read per layer from its own manifest. */
-const DIMENSION_LABELS = { overworld: "Overworld", end: "End" };
+const DIMENSION_LABELS = {
+  overworld: "Overworld",
+  nether: "Nether",
+  end: "End",
+};
 
+/* Dimension buttons follow first appearance here, so this order is the UI
+   order: Overworld, Nether, End. Neither the Nether nor the End has a
+   day/night cycle, so each is a single layer and shows no style row. */
 const LAYERS = [
   { id: "default", label: "Day", dimension: "overworld" },
   { id: "night", label: "Night", dimension: "overworld" },
+  { id: "nether", label: "Nether", dimension: "nether" },
   { id: "end", label: "End", dimension: "end" },
 ];
 

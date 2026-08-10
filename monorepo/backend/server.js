@@ -217,7 +217,7 @@ const PLAYER = /^[A-Za-z0-9_]{1,16}$/;
 /* Anything unrecognised falls back to the Overworld rather than being stored
    as-is: an unknown dimension has no map to draw it on, so the pin would
    simply vanish. Extend this when a new dimension's tiles land. */
-const DIMENSIONS = new Set(["overworld", "end"]);
+const DIMENSIONS = new Set(["overworld", "nether", "end"]);
 const DEFAULT_DIMENSION = "overworld";
 
 // multipart/form-data: image (file), x, z, caption, taken_at, player

@@ -22,6 +22,10 @@ app.get("/config.js", (req, res) => {
         x: int(process.env.MAP_ORIGIN_X),
         z: int(process.env.MAP_ORIGIN_Z),
       },
+      nether: {
+        x: int(process.env.NETHER_ORIGIN_X),
+        z: int(process.env.NETHER_ORIGIN_Z),
+      },
       end: {
         x: int(process.env.END_ORIGIN_X),
         z: int(process.env.END_ORIGIN_Z),

@@ -422,10 +422,20 @@ can't be inferred, so the upload form asks; the field is hidden while only one
 world has a map. The backend falls back to `overworld` for anything not in its
 `DIMENSIONS` set, since an unknown dimension has no map to draw the pin on.
 
-The End render is **11328 x 11328**, not 11360 like the overworld — a
-two-chunk difference, and harmless, because geometry is read per layer. Its
-origin is `-5664 / -5664`, set on the **frontend** service as `END_ORIGIN_X` /
-`END_ORIGIN_Z`.
+Dimension buttons follow first appearance in `LAYERS`, so that array's order
+is the UI order: Overworld, Nether, End. Neither the Nether nor the End has a
+day/night cycle, so each is a single layer and shows no style row.
+
+**The Nether's 1:8 ratio with the overworld does not apply here.** Each
+dimension is its own coordinate space, and a Nether screenshot pins on the
+Nether map at its own Nether coordinates — no conversion. The ratio would only
+matter if the two were ever overlaid, which they aren't.
+
+The End render is **11328 x 11328**, not 11360 like the overworld and the
+Nether — a two-chunk difference, and harmless, because geometry is read per
+layer. Its origin is `-5664 / -5664`, set on the **frontend** service as
+`END_ORIGIN_X` / `END_ORIGIN_Z`; the Nether's is `NETHER_ORIGIN_X` /
+`NETHER_ORIGIN_Z`.
 
 That origin was derived, not guessed: the render is centred on world (0, 0),
 so its top-left is half its width out, `11328 / 2 = 5664`. It's also
