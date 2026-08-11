@@ -782,6 +782,34 @@ button.close:active { transform: none; box-shadow: none; }
   margin: 12px 0 0;
   line-height: 1.6;
 }
+
+/* The form is short but its panel is as tall as the map beside it, so there's
+   a lot of nothing under the button. Flex column purely so the art below can
+   take `margin-top: auto` and settle at the bottom of whatever is left; every
+   child stretches to full width exactly as it did as a block. */
+#form > .module-body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The one element on the site that isn't --sans, and deliberately so. Braille
+   art needs the same advance for every character or the rows skew, and
+   RemiliaMincho has no braille glyphs at all — each one would be resolved by
+   a per-glyph fallback at whatever width that font used, including the U+2800
+   blanks the art is padded with. These are all local faces, so it stays true
+   that the site makes no external font request. */
+/* `margin: auto 0` on the last flex item splits the column's leftover space
+   evenly above and below it, which centres the art in whatever gap the form
+   happens to leave rather than pinning it to either end. */
+#formArt {
+  margin: auto 0;
+  align-self: center;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  font-size: 16px;
+  line-height: 1.15;
+  color: var(--border-light);
+  user-select: none;
+}
 #formMsg.err { color: var(--danger); }
 #formMsg.ok { color: var(--accent); }
 

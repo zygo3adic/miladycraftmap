@@ -325,6 +325,14 @@ readout doesn't jitter as it updates, which was the only reason a mono face
 was there. Losing JetBrains Mono also removed the site's only external
 requests — there is no longer any call to fonts.googleapis.com.
 
+The one exception is `#formArt`, the braille decoration filling the empty space
+under the upload form, which uses a local monospace stack. Block art needs the
+same advance for every character or the rows skew, and RemiliaMincho has no
+braille glyphs — every one, including the U+2800 blanks the art is padded
+with, would otherwise be resolved by a per-glyph fallback at whatever width
+that font used. The stack is all system faces, so the site still makes no
+external font request.
+
 Form controls need an explicit `font-family`: `<input>` and `<select>` don't
 inherit one, and this stylesheet has no `font: inherit` reset, so they'd fall
 back to the browser default. `RemiliaWestern-Regular.woff2` is still in
