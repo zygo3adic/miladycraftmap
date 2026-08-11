@@ -823,7 +823,7 @@ function renderCredit(shot) {
     link.href = Auth.profileUrl(shot.remilia_handle);
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = `~${shot.remilia_handle}`;
+    link.textContent = shot.remilia_handle;
     detailTaken.append(link);
   } else {
     detailTaken.append(DEFAULT_PLAYER);
@@ -1054,7 +1054,8 @@ function renderAccount() {
   if (Auth.error) signInBtn.title = Auth.error;
 
   if (Auth.account) {
-    accountLink.textContent = handle ? `~${handle}` : "Signed in";
+    // The tilde belongs to the profile URL, not to the name — see profileUrl.
+    accountLink.textContent = handle || "Signed in";
     // An <a> with no href is not a link, which is what we want when the
     // profile couldn't be resolved — there's nowhere to send anyone.
     if (handle) accountLink.href = Auth.profileUrl(handle);
@@ -1064,12 +1065,13 @@ function renderAccount() {
   renderFormAccount();
 }
 
+/* Names whoever the credit will actually go to, so what the form says before
+   posting is exactly what ends up under the screenshot — same two states and
+   the same fallback as renderCredit. */
 function renderFormAccount() {
   formAccount.hidden = !Auth.enabled;
   if (!Auth.enabled) return;
-  formAccount.textContent = Auth.account?.handle
-    ? `Posting as ~${Auth.account.handle}`
-    : "Posting anonymously. Sign in to credit this to your Remilia profile.";
+  formAccount.textContent = `Posting as ${Auth.account?.handle || DEFAULT_PLAYER}`;
 }
 
 signInBtn.addEventListener("click", () => {

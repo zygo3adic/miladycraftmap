@@ -568,8 +568,9 @@ and set its origin variables. Source PNGs stay out of git (`.gitignore` has
   an unverified name beside a verified one was just a second, weaker answer to
   the same question. Don't reintroduce it.
 - The credit therefore has exactly two states, both in `renderCredit` in
-  `app.js`: a linked `~handle` when the uploader was signed in, or
-  `DEFAULT_PLAYER` ("milady") when they weren't. The viewer shows
+  `app.js`: the linked handle when the uploader was signed in, or
+  `DEFAULT_PLAYER` ("milady") when they weren't. The tilde is part of the
+  profile URL only and is never shown beside a name. The viewer shows
   `Taken <date> by <name>`, or just `by <name>` when no date could be read.
 - `screenshots.remilia_sub` / `remilia_handle` hold the account that posted a
   screenshot, both NULL for an anonymous upload. `sub` is the key that lasts —
