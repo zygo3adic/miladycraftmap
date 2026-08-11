@@ -366,9 +366,14 @@ img.is-loading {
    whatever width the like button beside it takes. `justify-content: center`
    plus an auto margin on the button would have dragged the arrows off centre
    instead — and by a different amount for a count of 1 than for 12. */
+/* `minmax(0, 1fr)`, not `1fr`: a grid track's automatic minimum is its
+   content, so a long caption would widen its own track and shove the stepper
+   off centre rather than truncating. The explicit 0 minimum is what lets the
+   ellipsis below actually engage. */
 #shotNav {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
   align-items: center;
   margin-top: 10px;
 }
@@ -741,9 +746,18 @@ button.close:active { transform: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   #detailImg { transition: none; }
 }
+/* Left-hand track of #shotNav, level with the arrows. Left to stretch rather
+   than given `justify-self: start`, so the box is the track's width and the
+   truncation has something to measure against; captions run to 280 characters
+   and the panel is half the page. */
 #detailCaption {
-  margin: 12px 0 6px;
+  grid-column: 1;
+  min-width: 0;
+  margin: 0;
   line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Muted so the placeholder doesn't read as a title someone actually chose. */
 #detailCaption.is-untitled { color: var(--text-muted); }
@@ -753,6 +767,9 @@ button.close:active { transform: none; box-shadow: none; }
   font-size: 12px;
   color: var(--text-muted);
 }
+/* The caption used to sit here and carried the gap in its own margin; it's up
+   in the nav row now, so the spacing below the image has to come from here. */
+#detailCoords { margin-top: 12px; }
 #detailTaken { margin-top: 4px; }
 
 /* The only linked name anywhere on the page, and always a verified RemiliaNET

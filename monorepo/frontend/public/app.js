@@ -929,6 +929,9 @@ function renderShot(i) {
   swapDetailImage(imageUrl(shot.filename), shot.caption || `Screenshot at ${shot.x}, ${shot.z}`);
   detailCaption.textContent = shot.caption || DEFAULT_CAPTION;
   detailCaption.classList.toggle("is-untitled", !shot.caption);
+  // It truncates with an ellipsis in the nav row now, so the full text has to
+  // stay reachable somewhere.
+  detailCaption.title = shot.caption || DEFAULT_CAPTION;
   detailCaption.hidden = false;
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
   renderCredit(shot);

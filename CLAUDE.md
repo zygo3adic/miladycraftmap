@@ -186,11 +186,17 @@ the user. Below 900px the grid collapses to one column and the two stack.
 `#detail` is a viewer, not a pop-up: it opens on the most recent submission
 and `#shotSteps` — the arrows inside `#shotNav`, under the image — steps
 through `shots` in posting order: left is newer, right is older, both disabled
-at the ends. `#shotNav` is a three-track grid holding that stepper centred and
-the like button pinned right. The two hide independently: with one screenshot
-the stepper goes and the row stays, since it still carries the like button.
-`renderShot` has to un-hide the row explicitly on the way out of the empty
-state, because nothing else does now.
+at the ends. `#shotNav` is a three-track grid: caption left, stepper centred,
+like button right. Its outer tracks are `minmax(0, 1fr)` rather than `1fr`,
+because a grid track's automatic minimum is its content — a long caption would
+otherwise widen its own track and push the stepper off centre instead of
+truncating, and captions run to 280 characters. The caption ellipsises and
+keeps its full text in a `title`.
+
+The stepper and the row hide independently: with one screenshot the stepper
+goes and the row stays, since it still carries the caption and the like
+button. `renderShot` has to un-hide the row explicitly on the way out of the
+empty state, because nothing else does now.
 Clicking a pin jumps to that screenshot; `pinsById` maps a shot id back to its
 pin button so the matching pin lights up as you step through.
 
