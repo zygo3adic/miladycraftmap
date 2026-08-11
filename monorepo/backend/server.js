@@ -60,11 +60,27 @@ async function fetchHandle(sub, token) {
     const res = await fetch(`${REMILIA_API}/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.error(`RemiliaNET /me returned ${res.status}`);
+      return null;
+    }
     const me = await res.json();
-    const handle = HANDLE.test(me?.username ?? "") ? me.username : null;
-    handleCache.set(sub, { handle, at: Date.now() });
-    return handle;
+
+    /* The profile is nested: { user: { username, … }, viewerContext, … }.
+       Reading me.username instead yields undefined rather than an error, so
+       the failure surfaces as an account with no name — verified, signed in,
+       and credited to nobody. The flat fallback covers the shape
+       /users/{username} returns, in case the two ever converge. */
+    const username = me?.user?.username ?? me?.username;
+    if (!HANDLE.test(username ?? "")) {
+      console.error("RemiliaNET /me carried no usable username");
+      return null;
+    }
+
+    // Only successes are cached. Caching a null would make one bad response
+    // stick for the whole TTL, long after whatever caused it had passed.
+    handleCache.set(sub, { handle: username, at: Date.now() });
+    return username;
   } catch (err) {
     // A profile we couldn't read is a missing link, not a failed upload.
     console.error("Could not read RemiliaNET profile:", err);
