@@ -12,6 +12,11 @@ const int = (value) => Number.parseInt(value ?? "0", 10) || 0;
 app.get("/config.js", (req, res) => {
   const config = {
     apiUrl: (process.env.API_URL || "").replace(/\/+$/, ""),
+    /* The RemiliaNET login client. Public by design — a PKCE client has no
+       secret, and this is visible in the page source of every OIDC frontend
+       there is. Unset simply hides the sign-in button, so the site still
+       works with no identity provider configured. */
+    remiliaClientId: process.env.REMILIA_CLIENT_ID || "",
     /* One origin per dimension — the world coordinate of that render's
        top-left pixel. They're separate worlds, so a single pair can't serve
        both. The Overworld keeps the existing MAP_ORIGIN_* names, which are

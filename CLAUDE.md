@@ -25,6 +25,11 @@ Railway settings are **not** in this repo. Environment variables, the volume,
 and domains are configured in the Railway dashboard only. Changing code cannot
 change them, so don't assume a variable exists — check with the user.
 
+Both public origins are live and serve the app directly (the generated one does
+not redirect to the custom domain), which matters for anything origin-scoped —
+`localStorage`, `sessionStorage`, and OAuth redirect URIs are per-origin, so
+each needs handling twice. See *Identity and sign-in*.
+
 ## Conventions that differ from defaults
 
 **Never hardcode a port.** Both services must listen on `process.env.PORT` and
@@ -69,6 +74,75 @@ require a code change.
 **The backend cannot scale past one replica** while images live on the volume —
 Railway volumes are single-writer. If horizontal scaling ever comes up, that
 requires moving to object storage first. Volumes are also not backed up.
+
+## Identity and sign-in
+
+Attribution has exactly two states: a **RemiliaNET account that signed in and
+proved it**, or nothing. There is deliberately no third, weaker source — see
+the filename bullets under *Decisions already made*.
+
+Sign-in is OIDC Authorization Code with PKCE against
+`https://www.remilia.net/oidc/realms/remilia`, as a **public client**
+(`tpa-miladycraft-viewer`, no secret — a static page has nowhere to keep one).
+The whole flow is in `frontend/public/auth.js`, loaded before `app.js` the same
+way `sfx.js` is. Docs: <https://docs.remilia.net/guide/authentication>.
+
+**Signing in is an upgrade, never a gate.** Anonymous uploads still work and
+still get pinned; they just carry no account. Don't turn this into a login
+wall without asking.
+
+**The backend checks `azp`, not `aud`.** Keycloak issues access tokens for a
+login client with `aud: "account"`, so verifying `aud` against the client ID
+rejects every genuine token. `azp` is the party the token was actually issued
+to, which is the thing worth checking — it stops a token minted for some other
+RemiliaNET app being replayed here.
+
+**Identity is resolved on the backend, never in the page.** `/api/v1` publishes
+no cross-origin policy, so a browser call to it may simply be blocked — and a
+handle the browser reported would be worth nothing anyway. The page sends its
+bearer token to our own `GET /auth/me`, which verifies the signature against
+the realm's JWKS (`jose`) and answers. `POST /submit` reads the account from
+the same header and ignores anything the body claims.
+
+**`redirect_uri` is always `location.origin + "/"`, never hardcoded.** The site
+answers on two live origins, and the PKCE verifier lives in `sessionStorage`,
+which is per-origin — a flow begun on one origin and returned to the other
+finds no verifier and fails. Four URIs are registered verbatim: both public
+origins plus `http://localhost:8080/` and `http://localhost:3000/`. The base
+URL with its trailing slash, not a `/callback` path, because
+`frontend/server.js` has no router and would 404 on one.
+
+**The authorize request asks for `scope=openid` only.** The client's `remilia:`
+scopes attach automatically from what the application was registered with.
+`directory.read` is registered only because the portal demands at least one
+scope — nothing calls it. Don't add scopes speculatively; every one shows up on
+the consent screen players see.
+
+**Sign-out is local only.** It forgets this site's tokens and deliberately does
+not visit the realm's end-session endpoint: signing out of a map shouldn't sign
+you out of RemiliaNET everywhere, and a global logout would need its own
+separately-registered post-logout URI.
+
+**Nothing maps a Minecraft name to a RemiliaNET account.** `POST
+/directory/resolve` accepts only `handle`, `x_handle`, `github` and `discord`,
+and `GET /users/{username}` returns no linked external accounts. So a Minecraft
+name can never become a profile link — the guess would credit whoever happens
+to hold the matching handle, who may be a different real person. This is why
+filename name-parsing was removed rather than kept alongside.
+
+Profile pages are `https://www.remilia.net/~<handle>` — note the tilde.
+`Auth.profileUrl()` is the only place that URL is built.
+
+`REMILIA_CLIENT_ID` must be set on **both** services: the frontend starts the
+flow with it, the backend checks `azp` against it. Unset fails closed on both —
+the sign-in controls stay hidden, and `verifyAccount` returns null for every
+token, so nothing is ever credited. `REMILIA_ISSUER` and `REMILIA_API` exist as
+overrides but default correctly and should stay unset.
+
+If the token exchange ever fails with `invalid_client`, the client isn't
+registered as public. Discovery lists `token_endpoint_auth_methods_supported`
+without `none`, which is a Keycloak quirk describing confidential methods — not
+evidence that the public flow is unsupported.
 
 ## Visual design
 
@@ -485,19 +559,28 @@ and set its origin variables. Source PNGs stay out of git (`.gitignore` has
   the **last three underscore-separated integers** in the chosen filename as
   x, y, z and auto-fills X/Z (`coordsFromFilename` in `app.js`) — it doesn't
   assume a fixed segment count, since Minecraft's own `<datetime>` format
-  (e.g. `2026-07-30_14.11.05`) contains an underscore too.
-- `screenshots.player` is the `<player>` segment, parsed by anchoring on the
-  datetime (`playerFromFilename`) — everything *before* it is the name, and a
-  stock screenshot starts with the datetime, so "nothing before it" is exactly
-  the no-name case. Don't rewrite this to count underscore segments:
-  Minecraft names may contain underscores (`Some_Player`) and so does the
-  datetime. A prefix that isn't plausibly a name (spaces, over 16 chars) is
-  dropped rather than stored, so a hand-renamed file can't invent a player.
-- The column stays **NULL when unknown**; `DEFAULT_PLAYER` ("Milady") is
-  applied at display only. Storing the default would make a real player called
-  Milady indistinguishable from "we couldn't tell" the moment anything filters
-  by name. The viewer always shows a credit: `Taken <date> by <name>`, or just
-  `by <name>` when no date could be read.
+  (e.g. `2026-07-30_14.11.05`) contains an underscore too. Only the
+  coordinates and the datetime are read; the `<player>` segment is ignored.
+- **No name is read out of a filename.** `playerFromFilename` used to parse the
+  `<player>` segment by anchoring on the datetime; it is gone, along with the
+  `player` form field. A filename is client-supplied text that anyone can
+  rename, so it proves nothing — and once signing in could prove an identity,
+  an unverified name beside a verified one was just a second, weaker answer to
+  the same question. Don't reintroduce it.
+- The credit therefore has exactly two states, both in `renderCredit` in
+  `app.js`: a linked `~handle` when the uploader was signed in, or
+  `DEFAULT_PLAYER` ("milady") when they weren't. The viewer shows
+  `Taken <date> by <name>`, or just `by <name>` when no date could be read.
+- `screenshots.remilia_sub` / `remilia_handle` hold the account that posted a
+  screenshot, both NULL for an anonymous upload. `sub` is the key that lasts —
+  a handle can be renamed, `sub` can't — and the handle is a denormalised
+  snapshot kept only so drawing the map needs no API call per pin. That makes
+  it eventually stale after a rename, which is the deliberate trade against a
+  request to RemiliaNET for every pin on the page.
+- `screenshots.player` still exists as a **legacy column**, no longer written
+  or read. Kept rather than dropped because the rows written while it was in
+  use still hold real values, and `DROP COLUMN` would throw them away for no
+  gain.
 - `DEFAULT_CAPTION` ("Untitled") works the same way for a missing caption —
   stored NULL, substituted at display, and rendered muted (`.is-untitled`) so
   a screenshot someone genuinely captioned "Untitled" still looks different
@@ -530,6 +613,13 @@ over describing it. They're on Windows; the repo is at `F:\monorepo`.
 
 - No submission moderation beyond deletion. Anyone who can reach `POST
   /submit` can still add a pin — deleting is now possible (admin-token
-  gated), but there's nothing stopping spam from arriving in the first
-  place. Worth a rate limit or upload review step before sharing the URL
-  widely.
+  gated), and RemiliaNET sign-in exists but deliberately doesn't gate posting,
+  so neither one stops spam arriving in the first place. Worth a rate limit or
+  an upload review step before sharing the URL widely. Requiring an account to
+  post is now *possible*, and would be a real change in what the site is, so
+  it's the user's call rather than a quiet fix.
+- Likes and claimed-chunk overlays are both planned and neither is built.
+  Likes now have the per-user identity they need (`remilia_sub` is the natural
+  unique key alongside a screenshot id). Claimed chunks need a data export
+  from whatever claim plugin the server runs — not yet decided — and would
+  render as a 16-map-pixel grid using the same coordinate conversion as pins.

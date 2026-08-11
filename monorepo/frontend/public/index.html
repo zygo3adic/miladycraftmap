@@ -18,6 +18,16 @@
     <span class="wordmark">Miladycraft ALPHA</span>
     <span id="count" aria-live="polite">—</span>
     <span class="bar-spacer"></span>
+
+    <!-- Signing in is optional: it attaches a verified RemiliaNET account to
+         what you post. Both of these stay hidden when no client is
+         configured, so the site is unchanged without one. -->
+    <button id="signInBtn" type="button" class="ghost" hidden>Sign in with Remilia</button>
+    <span id="account" hidden>
+      <a id="accountLink" class="account-handle" target="_blank" rel="noopener noreferrer"></a>
+      <button id="signOutBtn" type="button" class="ghost">Sign out</button>
+    </span>
+
     <button id="addBtn" type="button" class="primary">Pin a screenshot</button>
   </header>
 
@@ -129,6 +139,9 @@
           <label for="caption">Caption</label>
           <input id="caption" type="text" maxlength="280" placeholder="Where is this?">
 
+          <!-- Which account, if any, the submission will be credited to. -->
+          <p id="formAccount" class="mono" hidden></p>
+
           <button id="submitBtn" type="button" class="primary">Add to map</button>
           <p id="formMsg" hidden></p>
         </div>
@@ -143,8 +156,10 @@
 
 </div>
 
-<!-- Before app.js: defines playSound(), which app.js calls. -->
+<!-- Both before app.js: sfx.js defines playSound() and auth.js defines Auth,
+     each of which app.js calls. -->
 <script src="/sfx.js"></script>
+<script src="/auth.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

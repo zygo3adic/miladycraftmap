@@ -166,6 +166,28 @@ img.is-loading {
   color: var(--text-muted);
 }
 
+/* Sign-in sits between the count and the primary action, and is deliberately
+   quieter than both — it's optional, so it shouldn't compete with the thing
+   the page is actually for. */
+#account {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.account-handle {
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--accent);
+  text-decoration: none;
+}
+/* Only underlines when it's actually a link. With no href — the profile
+   couldn't be resolved — it's just the name, and shouldn't invite a click. */
+.account-handle[href]:hover { text-decoration: underline; }
+.account-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#signInBtn, #signOutBtn { font-size: 12px; padding: 5px 11px; }
+
 /* ---- modules ---------------------------------------------------------- */
 
 /* The reference's 4px dot grid over the panel surface. Its opacity is baked
@@ -691,6 +713,16 @@ button.close:active { transform: none; box-shadow: none; }
 }
 #detailTaken { margin-top: 4px; }
 
+/* The only linked name anywhere on the page, and always a verified RemiliaNET
+   handle — renderCredit in app.js has the reasoning for why a Minecraft name
+   never becomes one. */
+.credit-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+.credit-link:hover { text-decoration: underline; }
+.credit-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* ---- form ------------------------------------------------------------- */
 
 #form label {
@@ -739,6 +771,11 @@ button.close:active { transform: none; box-shadow: none; }
 #form #pickBtn, #form #submitBtn {
   width: 100%;
   margin-top: 12px;
+}
+
+#formAccount {
+  margin: 14px 0 0;
+  line-height: 1.6;
 }
 
 #formMsg {

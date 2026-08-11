@@ -6,6 +6,7 @@ import cors from "cors";
 import multer from "multer";
 import pg from "pg";
 import sharp from "sharp";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const UPLOAD_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH ?? "./uploads";
 const PORT = process.env.PORT || 8080;
@@ -16,6 +17,91 @@ function isAdmin(req) {
   const expected = Buffer.from(ADMIN_TOKEN);
   if (!ADMIN_TOKEN || given.length !== expected.length) return false;
   return crypto.timingSafeEqual(given, expected);
+}
+
+/* ---- RemiliaNET identity -----------------------------------------------
+   The only attribution this site keeps. A screenshot is credited to a
+   RemiliaNET account that signed in and proved it through OIDC, or to
+   nothing at all — the frontend shows its own placeholder for that case.
+
+   There is deliberately no second, weaker source. Names were previously read
+   out of the upload's filename, which is client-supplied text that anyone can
+   rename, and nothing could ever connect one to an account anyway: the
+   directory resolves only handle/x_handle/github/discord identifiers, so a
+   Minecraft name isn't lookup-able. Treating a filename as identity risked
+   crediting whoever happened to hold the matching handle. */
+
+const REMILIA_ISSUER =
+  process.env.REMILIA_ISSUER ?? "https://www.remilia.net/oidc/realms/remilia";
+const REMILIA_CLIENT_ID = process.env.REMILIA_CLIENT_ID ?? "";
+const REMILIA_API = process.env.REMILIA_API ?? "https://www.remilia.net/api/v1";
+
+// jose refetches and caches the signing keys itself, including across a key
+// rotation, so this is built once rather than per request.
+const jwks = createRemoteJWKSet(
+  new URL(`${REMILIA_ISSUER}/protocol/openid-connect/certs`)
+);
+
+// Same shape as PLAYER below but a different namespace — a RemiliaNET handle
+// goes straight into a profile URL, so it's checked before it's ever stored.
+const HANDLE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/* Resolving a handle costs a round trip to RemiliaNET, so it's remembered per
+   account rather than repeated on every upload. Keyed by `sub` (stable) and
+   not by the token (rotates on every refresh). Short TTL so a rename catches
+   up on its own. */
+const HANDLE_TTL_MS = 10 * 60 * 1000;
+const handleCache = new Map(); // sub -> { handle, at }
+
+async function fetchHandle(sub, token) {
+  const hit = handleCache.get(sub);
+  if (hit && Date.now() - hit.at < HANDLE_TTL_MS) return hit.handle;
+  try {
+    const res = await fetch(`${REMILIA_API}/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const me = await res.json();
+    const handle = HANDLE.test(me?.username ?? "") ? me.username : null;
+    handleCache.set(sub, { handle, at: Date.now() });
+    return handle;
+  } catch (err) {
+    // A profile we couldn't read is a missing link, not a failed upload.
+    console.error("Could not read RemiliaNET profile:", err);
+    return null;
+  }
+}
+
+/* Verifies the bearer token locally against the realm's public keys — no
+   round trip on the hot path, which matters once likes are hitting this on
+   every click.
+
+   The audience check is deliberately `azp` and not `aud`: Keycloak issues
+   access tokens for a login client with `aud: "account"`, so checking `aud`
+   against our client ID would reject every genuine token. `azp` is the party
+   the token was actually issued to, which is the thing we care about — it
+   stops a token minted for some other RemiliaNET app being replayed here. */
+async function verifyAccount(req) {
+  if (!REMILIA_CLIENT_ID) return null; // unset disables sign-in, fails closed
+  const [, token] = (req.get("authorization") ?? "").match(/^Bearer (.+)$/) ?? [];
+  if (!token) return null;
+
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(token, jwks, { issuer: REMILIA_ISSUER }));
+  } catch {
+    return null; // expired, wrong signature, wrong issuer — all just "not signed in"
+  }
+  if (payload.azp !== REMILIA_CLIENT_ID || !payload.sub) return null;
+
+  // Keycloak usually carries the handle in the token, which saves the call
+  // entirely; the API is the fallback when the claim isn't granted.
+  const claimed = payload.preferred_username;
+  const handle = HANDLE.test(claimed ?? "")
+    ? claimed
+    : await fetchHandle(payload.sub, token);
+
+  return { sub: payload.sub, handle };
 }
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -55,10 +141,13 @@ await pool.query(`
   ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS taken_at TIMESTAMP
 `);
 
-// Who took it, from the filename's <player> segment. Left NULL rather than
-// defaulted here: the display name for an unknown player is a frontend
-// decision, and storing it would make a real player called Milady
-// indistinguishable from "we couldn't tell" the moment anyone filters by name.
+/* Legacy. This held the <player> segment scraped off the filename, back when
+   that was the only way to guess who took a shot. Nothing writes or reads it
+   any more — attribution comes from a signed-in RemiliaNET account or not at
+   all, because a filename is client-supplied text and proves nothing.
+
+   Kept rather than dropped: the rows written while it was in use still carry
+   real values, and DROP COLUMN would throw them away for no gain. */
 await pool.query(`
   ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS player TEXT
 `);
@@ -72,6 +161,20 @@ await pool.query(`
 await pool.query(`
   ALTER TABLE screenshots
     ADD COLUMN IF NOT EXISTS dimension TEXT NOT NULL DEFAULT 'overworld'
+`);
+
+/* The RemiliaNET account that posted it, when the uploader was signed in.
+   `sub` is the key that lasts — handles can be changed, `sub` can't — and
+   `remilia_handle` is a snapshot kept alongside it purely so rendering the
+   map doesn't need an API call per pin. That makes it eventually stale after
+   a rename, which is the deliberate trade: a slightly out-of-date link beats
+   a request to RemiliaNET for every screenshot on the page. Both NULL for
+   anonymous uploads, which stay allowed. */
+await pool.query(`
+  ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS remilia_sub TEXT
+`);
+await pool.query(`
+  ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS remilia_handle TEXT
 `);
 
 /* The stored extension decides the Content-Type this origin later serves the
@@ -185,6 +288,17 @@ app.get("/thumbs/:name", async (req, res) => {
 
 app.get("/health", (req, res) => res.json({ ok: true }));
 
+/* Who the caller's token says they are. The page can't ask RemiliaNET this
+   directly — /api/v1 publishes no cross-origin policy, and a handle the
+   browser reported would be worth nothing anyway — so identity is resolved
+   here, where the signature is actually checked. 401 simply means "not
+   signed in": the frontend treats it as a signed-out state, not an error. */
+app.get("/auth/me", async (req, res) => {
+  const account = await verifyAccount(req);
+  if (!account) return res.status(401).json({ error: "Not signed in" });
+  res.json(account);
+});
+
 // Everything the map needs to place its markers.
 app.get("/screenshots", async (req, res) => {
   try {
@@ -193,7 +307,8 @@ app.get("/screenshots", async (req, res) => {
       // The list on the site reads as a feed of what's been added, so the
       // order has to be one every row actually has; taken_at is null for old
       // rows and for filenames with no readable date. id breaks ties.
-      `SELECT id, filename, x, z, caption, created_at, taken_at, player, dimension
+      `SELECT id, filename, x, z, caption, created_at, taken_at,
+              dimension, remilia_handle
          FROM screenshots
         ORDER BY created_at DESC, id DESC`
     );
@@ -209,18 +324,14 @@ app.get("/screenshots", async (req, res) => {
 // from a filename we don't control, so it must never block an upload.
 const TAKEN_AT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
-// Minecraft names are 3-16 of these; kept lenient on length but nothing else,
-// so a filename prefix that isn't plausibly a name is dropped rather than
-// stored. Same rule as taken_at: never a reason to reject the upload.
-const PLAYER = /^[A-Za-z0-9_]{1,16}$/;
-
 /* Anything unrecognised falls back to the Overworld rather than being stored
    as-is: an unknown dimension has no map to draw it on, so the pin would
    simply vanish. Extend this when a new dimension's tiles land. */
 const DIMENSIONS = new Set(["overworld", "nether", "end"]);
 const DEFAULT_DIMENSION = "overworld";
 
-// multipart/form-data: image (file), x, z, caption, taken_at, player
+// multipart/form-data: image (file), x, z, caption, taken_at, dimension.
+// Who posted it is read from the Authorization header, never from the body.
 app.post("/submit", upload.single("image"), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: "No image uploaded" });
@@ -231,8 +342,6 @@ app.post("/submit", upload.single("image"), async (req, res) => {
   const caption = (req.body.caption ?? "").toString().slice(0, 280).trim();
   const takenRaw = (req.body.taken_at ?? "").toString().trim();
   const takenAt = TAKEN_AT.test(takenRaw) ? takenRaw : null;
-  const playerRaw = (req.body.player ?? "").toString().trim();
-  const player = PLAYER.test(playerRaw) ? playerRaw : null;
   const dimensionRaw = (req.body.dimension ?? "").toString().trim();
   const dimension = DIMENSIONS.has(dimensionRaw) ? dimensionRaw : DEFAULT_DIMENSION;
 
@@ -240,6 +349,11 @@ app.post("/submit", upload.single("image"), async (req, res) => {
     fs.unlink(req.file.path, () => {});
     return res.status(400).json({ error: "x and z must be whole numbers" });
   }
+
+  /* Signing in is an upgrade, never a gate: an unverified upload still goes
+     through, it just carries no account. Read from the token rather than the
+     form, so the body can't claim an identity it hasn't proved. */
+  const account = await verifyAccount(req);
 
   // Multer only saw the declared type; check what actually landed on disk.
   const head = Buffer.alloc(12);
@@ -257,10 +371,14 @@ app.post("/submit", upload.single("image"), async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `INSERT INTO screenshots (filename, x, z, caption, taken_at, player, dimension)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, filename, x, z, caption, created_at, taken_at, player, dimension`,
-      [req.file.filename, x, z, caption || null, takenAt, player, dimension]
+      `INSERT INTO screenshots
+         (filename, x, z, caption, taken_at, dimension,
+          remilia_sub, remilia_handle)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, filename, x, z, caption, created_at, taken_at,
+                 dimension, remilia_handle`,
+      [req.file.filename, x, z, caption || null, takenAt, dimension,
+       account?.sub ?? null, account?.handle ?? null]
     );
     res.status(201).json(rows[0]);
   } catch (err) {

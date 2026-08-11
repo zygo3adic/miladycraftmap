@@ -61,6 +61,12 @@ const captionInput = document.getElementById("caption");
 const pickBtn = document.getElementById("pickBtn");
 const submitBtn = document.getElementById("submitBtn");
 const formMsg = document.getElementById("formMsg");
+const formAccount = document.getElementById("formAccount");
+
+const signInBtn = document.getElementById("signInBtn");
+const accountBox = document.getElementById("account");
+const accountLink = document.getElementById("accountLink");
+const signOutBtn = document.getElementById("signOutBtn");
 
 let scale = 1;
 let panX = 0;
@@ -781,13 +787,50 @@ function renderPins(shots) {
    so a reload triggered by a successful upload can't yank the form (and its
    "Added to the map." message) out from under the user. */
 
-/* Stand-ins for the two fields a submission can leave empty. Display only —
-   both columns stay NULL, so a screenshot someone actually captioned
-   "Untitled", or a player actually called Milady, is still distinguishable
-   from one we simply had nothing for, and either wording can change later
-   without rewriting anyone's rows. */
+/* Stand-ins for what a submission can leave empty. Display only — the caption
+   column stays NULL, so a screenshot someone actually captioned "Untitled" is
+   still distinguishable from one with no caption, and either wording can
+   change later without rewriting anyone's rows.
+
+   DEFAULT_PLAYER is now the credit for every unsigned-in upload rather than a
+   last resort, since nothing else is read about who took one. */
 const DEFAULT_CAPTION = "Untitled";
 const DEFAULT_PLAYER = "milady";
+
+/* Two states, and only two: a RemiliaNET account that signed in and proved
+   itself, or DEFAULT_PLAYER. Nothing in between — an unverified name is not a
+   weaker form of attribution, it's a guess, and a guess printed next to a
+   real one reads as though the site knows something it doesn't.
+
+   Only the verified handle is ever a link, for the same reason. Nothing maps
+   a Minecraft name to an account (the directory resolves only
+   handle/x_handle/github/discord), so linking one would mean betting that
+   whoever holds the matching handle is the same person — and when that bet
+   loses, it credits a stranger.
+
+   taken_at arrives as the stored wall clock, "2026-07-30 14:11:05", trimmed
+   to the minute. A name always shows, so every screenshot carries a credit;
+   the date only when one could be read off the filename. */
+function renderCredit(shot) {
+  detailTaken.replaceChildren();
+
+  const taken = (shot.taken_at || "").replace("T", " ").slice(0, 16);
+  detailTaken.append(taken ? `Taken ${taken} by ` : "by ");
+
+  if (shot.remilia_handle) {
+    const link = document.createElement("a");
+    link.className = "credit-link";
+    link.href = Auth.profileUrl(shot.remilia_handle);
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = `~${shot.remilia_handle}`;
+    detailTaken.append(link);
+  } else {
+    detailTaken.append(DEFAULT_PLAYER);
+  }
+
+  detailTaken.hidden = false;
+}
 
 function renderShot(i) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
@@ -823,13 +866,7 @@ function renderShot(i) {
   detailCaption.classList.toggle("is-untitled", !shot.caption);
   detailCaption.hidden = false;
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
-  // Arrives as the stored wall clock, "2026-07-30 14:11:05" — trim the seconds.
-  // The name is always shown, falling back to DEFAULT_PLAYER, so every
-  // screenshot carries a credit; the date only appears when we could read one.
-  const taken = (shot.taken_at || "").replace("T", " ").slice(0, 16);
-  const by = `by ${shot.player || DEFAULT_PLAYER}`;
-  detailTaken.textContent = taken ? `Taken ${taken} ${by}` : by;
-  detailTaken.hidden = false;
+  renderCredit(shot);
 
   // Pointless with one screenshot, so the whole row goes rather than sitting
   // there permanently disabled. Same for jumping to a random *other* pin.
@@ -1000,6 +1037,51 @@ document.addEventListener("keydown", (e) => {
   deleteOpenShot();
 });
 
+/* ---- RemiliaNET account ------------------------------------------------
+   Signing in is optional everywhere: it attaches a verified account to what
+   you post, and nothing else on the site depends on it. With no client
+   configured the controls stay hidden and the page behaves exactly as it did
+   before. */
+
+function renderAccount() {
+  const handle = Auth.account?.handle;
+
+  signInBtn.hidden = !Auth.enabled || Boolean(Auth.account);
+  accountBox.hidden = !Auth.account;
+
+  // A failed callback leaves the button up to try again; the reason is worth
+  // keeping reachable without spending header space on it permanently.
+  if (Auth.error) signInBtn.title = Auth.error;
+
+  if (Auth.account) {
+    accountLink.textContent = handle ? `~${handle}` : "Signed in";
+    // An <a> with no href is not a link, which is what we want when the
+    // profile couldn't be resolved — there's nowhere to send anyone.
+    if (handle) accountLink.href = Auth.profileUrl(handle);
+    else accountLink.removeAttribute("href");
+  }
+
+  renderFormAccount();
+}
+
+function renderFormAccount() {
+  formAccount.hidden = !Auth.enabled;
+  if (!Auth.enabled) return;
+  formAccount.textContent = Auth.account?.handle
+    ? `Posting as ~${Auth.account.handle}`
+    : "Posting anonymously. Sign in to credit this to your Remilia profile.";
+}
+
+signInBtn.addEventListener("click", () => {
+  playSound("CLICK");
+  Auth.signIn();
+});
+
+signOutBtn.addEventListener("click", () => {
+  playSound("MENU_CLOSE");
+  Auth.signOut();
+});
+
 /* ---- submission ------------------------------------------------------ */
 
 function setPicking(on) {
@@ -1087,33 +1169,19 @@ function takenAtFromFilename(name) {
   return `${y}-${mo}-${d} ${h}:${mi}:${s}`;
 }
 
-/* The datetime is the anchor for the name too: in <player>_<datetime>_<x>_<y>_<z>
-   everything before it is the player, and a stock screenshot starts *with* the
-   datetime, so "nothing before it" is exactly the no-name case. That beats
-   counting underscore segments, because Minecraft names may contain
-   underscores themselves (Some_Player) and so does the datetime.
-
-   Anything that doesn't look like a name — spaces, punctuation, too long — is
-   dropped rather than stored, so a hand-renamed "my base_2026-…" doesn't
-   invent a player. */
-
-const PLAYER_RE = /^[A-Za-z0-9_]{1,16}$/;
-
-function playerFromFilename(name) {
-  const m = name.match(TAKEN_AT_RE);
-  if (!m || m.index === 0) return null;
-  const prefix = name.slice(0, m.index).replace(/_$/, "");
-  return PLAYER_RE.test(prefix) ? prefix : null;
-}
+/* No name is read out of the filename. It used to be — the <player> segment,
+   anchored on the datetime — but a filename is not evidence of who took a
+   screenshot: it's client-supplied text that anyone can rename. Now that
+   signing in can prove an identity, an unverified name alongside a verified
+   one would just be a second, weaker answer to the same question. So the
+   credit has exactly two states: a RemiliaNET account, or DEFAULT_PLAYER. */
 
 let takenAt = null;
-let player = null;
 
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
   const coords = file && coordsFromFilename(file.name);
   takenAt = file ? takenAtFromFilename(file.name) : null;
-  player = file ? playerFromFilename(file.name) : null;
 
   const found = [];
   if (coords) {
@@ -1122,8 +1190,6 @@ fileInput.addEventListener("change", () => {
     found.push(`X ${coords.x}, Z ${coords.z}`);
   }
   if (takenAt) found.push(`taken ${takenAt}`);
-  // Named either way, so the credit is never a surprise after posting.
-  if (file) found.push(`by ${player ?? DEFAULT_PLAYER}`);
 
   coordHint.textContent = found.length ? `From filename: ${found.join(" · ")}` : "";
   coordHint.hidden = found.length === 0;
@@ -1146,7 +1212,6 @@ submitBtn.addEventListener("click", async () => {
   body.append("z", String(Number.parseInt(fz.value, 10)));
   body.append("caption", captionInput.value);
   if (takenAt) body.append("taken_at", takenAt);
-  if (player) body.append("player", player);
   // Whichever world the picker offered; falls back to the one on screen when
   // the field is hidden because only one world has a map.
   body.append("dimension", fdim.value || dimension);
@@ -1154,7 +1219,16 @@ submitBtn.addEventListener("click", async () => {
   submitBtn.disabled = true;
   say("Uploading…");
   try {
-    const res = await fetch(`${API}/submit`, { method: "POST", body });
+    /* Sent as a bearer token, never as a form field. The backend reads the
+       account out of the signature and ignores anything the body claims —
+       otherwise a submission could credit itself to anyone. Absent when
+       signed out, which is still a valid upload. */
+    const accessToken = await Auth.token();
+    const res = await fetch(`${API}/submit`, {
+      method: "POST",
+      body,
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
 
@@ -1162,9 +1236,8 @@ submitBtn.addEventListener("click", async () => {
     say("Added to the map.", "ok");
     fileInput.value = "";
     captionInput.value = "";
-    // Clear alongside the file input, or the next upload inherits these.
+    // Clear alongside the file input, or the next upload inherits it.
     takenAt = null;
-    player = null;
     coordHint.hidden = true;
     await load();
   } catch (err) {
@@ -1353,6 +1426,14 @@ async function start() {
   }
   renderSwitchers();
 }
+
+/* Painted signed-out immediately, then repainted when init settles: returning
+   from the authorization endpoint means a token exchange and a profile
+   lookup, and the header shouldn't sit empty while those run. The map and the
+   screenshots don't wait on any of it. */
+Auth.onChange(renderAccount);
+renderAccount();
+Auth.init();
 
 start();
 load();
