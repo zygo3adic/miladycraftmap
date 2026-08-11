@@ -50,6 +50,7 @@ const nearbyList = document.getElementById("nearbyList");
 const form = document.getElementById("form");
 const detailEmpty = document.getElementById("detailEmpty");
 const shotNav = document.getElementById("shotNav");
+const shotSteps = document.getElementById("shotSteps");
 const shotPos = document.getElementById("shotPos");
 const prevBtn = document.getElementById("prevBtn");
 const nextBtn = document.getElementById("nextBtn");
@@ -913,6 +914,9 @@ function renderShot(i) {
 
   detailEmpty.hidden = true;
   detailImg.hidden = false;
+  // The row itself always returns; whether the stepper inside it does is
+  // decided below, by how many screenshots there are.
+  shotNav.hidden = false;
   showOnMapBtn.hidden = false;
   detailCoords.hidden = false;
 
@@ -930,9 +934,11 @@ function renderShot(i) {
   renderCredit(shot);
   renderLike(shot);
 
-  // Pointless with one screenshot, so the whole row goes rather than sitting
-  // there permanently disabled. Same for jumping to a random *other* pin.
-  shotNav.hidden = shots.length < 2;
+  /* Stepping is pointless with one screenshot, so the arrows go rather than
+     sitting there permanently disabled — but only the stepper, not the row,
+     which still carries the like button. Same reasoning for jumping to a
+     random *other* pin. */
+  shotSteps.hidden = shots.length < 2;
   randomBtn.hidden = shots.length < 2;
   shotPos.textContent = `${shotIndex + 1} / ${shots.length}`;
   prevBtn.disabled = shotIndex === 0;

@@ -82,22 +82,23 @@
           <img id="detailImg" alt="" draggable="false">
 
           <div id="shotNav">
-            <button id="prevBtn" class="nav-btn" type="button" aria-label="Newer screenshot">&lsaquo;</button>
-            <span id="shotPos" class="mono" aria-live="polite"></span>
-            <button id="nextBtn" class="nav-btn" type="button" aria-label="Older screenshot">&rsaquo;</button>
+            <!-- Wrapped so the stepper can hide on its own with a single
+                 screenshot while the like button beside it stays. -->
+            <span id="shotSteps">
+              <button id="prevBtn" class="nav-btn" type="button" aria-label="Newer screenshot">&lsaquo;</button>
+              <span id="shotPos" class="mono" aria-live="polite"></span>
+              <button id="nextBtn" class="nav-btn" type="button" aria-label="Older screenshot">&rsaquo;</button>
+            </span>
+
+            <button id="likeBtn" type="button" aria-pressed="false">
+              <span class="like-heart" aria-hidden="true">&hearts;</span>
+              <span id="likeCount">0</span>
+            </button>
           </div>
 
           <p id="detailCaption"></p>
           <p id="detailCoords" class="mono"></p>
           <p id="detailTaken" class="mono" hidden></p>
-
-          <!-- Grouped with the screenshot's own details rather than with the
-               two map-movement buttons below, since it's about the picture
-               and not about the view. -->
-          <button id="likeBtn" type="button" aria-pressed="false">
-            <span class="like-heart" aria-hidden="true">&hearts;</span>
-            <span id="likeCount">0</span>
-          </button>
 
           <button id="showOnMapBtn" type="button">Show on map</button>
           <button id="randomBtn" type="button" hidden>Random location</button>

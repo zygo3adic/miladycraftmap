@@ -184,8 +184,13 @@ split never changes width, which would resize the map and shift the view under
 the user. Below 900px the grid collapses to one column and the two stack.
 
 `#detail` is a viewer, not a pop-up: it opens on the most recent submission
-and `#shotNav` (under the image, above Delete) steps through `shots` in
-posting order — left is newer, right is older, both disabled at the ends.
+and `#shotSteps` — the arrows inside `#shotNav`, under the image — steps
+through `shots` in posting order: left is newer, right is older, both disabled
+at the ends. `#shotNav` is a three-track grid holding that stepper centred and
+the like button pinned right. The two hide independently: with one screenshot
+the stepper goes and the row stays, since it still carries the like button.
+`renderShot` has to un-hide the row explicitly on the way out of the empty
+state, because nothing else does now.
 Clicking a pin jumps to that screenshot; `pinsById` maps a shot id back to its
 pin button so the matching pin lights up as you step through.
 
@@ -209,7 +214,7 @@ most of an 11360-block map is terrain nobody has photographed, so a random
 coordinate would usually land on nothing. The draw is uniform over the other
 shots — a range one shorter, stepping over the current index — rather than
 re-rolling until it differs, so it can't loop. Hidden below two screenshots,
-like `#shotNav`, since "somewhere else" needs an elsewhere to go.
+like `#shotSteps`, since "somewhere else" needs an elsewhere to go.
 
 **Nearby** is the closest `NEARBY_MAX` shots by straight-line block distance,
 with no radius cut-off — on a map this size the nearest is worth offering even
