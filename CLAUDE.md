@@ -239,10 +239,22 @@ crossfade between the two images — that would need two stacked `<img>`s, and
 the container height already changes per screenshot aspect ratio, so it isn't
 a drop-in.
 
-Fonts are self-hosted in `frontend/public/fonts/` — `RemiliaMincho` for body
-text and `RemiliaWestern` for the wordmark, both taken from remistats.net.
-JetBrains Mono is kept for the coordinate readout and other figures only,
-because digits need to not jitter as they change.
+**`RemiliaMincho` is the only font** — body text, wordmark, coordinates and
+all — self-hosted in `frontend/public/fonts/` and taken from remistats.net.
+`--sans` is the single family variable; there is no `--mono` or `--display`.
+
+It used to be three: `RemiliaWestern` for the wordmark and JetBrains Mono for
+figures. The user preferred the look with both off. Dropping the mono font
+turned out to be free rather than a trade: **RemiliaMincho's digits are all
+exactly the same width** (measured at 6px each at 12px), so the coordinate
+readout doesn't jitter as it updates, which was the only reason a mono face
+was there. Losing JetBrains Mono also removed the site's only external
+requests — there is no longer any call to fonts.googleapis.com.
+
+Form controls need an explicit `font-family`: `<input>` and `<select>` don't
+inherit one, and this stylesheet has no `font: inherit` reset, so they'd fall
+back to the browser default. `RemiliaWestern-Regular.woff2` is still in
+`fonts/` — unreferenced, but there if the wordmark ever wants it back.
 
 **`[hidden]` needs `!important` here.** `.module.floating` sets an explicit
 `display: flex`, which outranks the UA stylesheet's `[hidden] { display:
