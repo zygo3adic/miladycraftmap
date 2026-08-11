@@ -247,6 +247,37 @@ img.is-loading {
   line-height: 1.7;
 }
 
+/* ---- like -------------------------------------------------------------- */
+
+/* Sized to its contents and left-aligned, unlike the two full-width buttons
+   below it. They're actions on the map; this is a small thing you do to the
+   picture, and matching their weight would overstate it. */
+#likeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.like-heart {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+/* Pressed takes the same accent fill the layer toggles use, so a liked
+   screenshot reads the same way a selected layer does. */
+#likeBtn[aria-pressed="true"] {
+  color: var(--on-accent-text);
+  background: var(--accent);
+  border-color: var(--border-dark);
+  box-shadow: 0 2px 0 0 var(--border-dark), 0 5px 2.5px 0 rgba(0, 0, 0, 0.15);
+}
+#likeBtn[aria-pressed="true"]:active {
+  box-shadow: 0 0 0 0 var(--border-dark), 0 2px 1.5px 0 rgba(0, 0, 0, 0.12);
+}
+#likeBtn[aria-pressed="true"] .like-heart { color: var(--on-accent-text); }
+
 /* ---- show on map + nearby --------------------------------------------- */
 
 #showOnMapBtn {

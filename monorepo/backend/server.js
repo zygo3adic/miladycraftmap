@@ -193,6 +193,25 @@ await pool.query(`
   ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS remilia_handle TEXT
 `);
 
+/* One row per account per screenshot, which is the whole anti-abuse story:
+   the primary key makes a second like a no-op rather than something to detect.
+   That only works because `remilia_sub` is a verified account — there is no
+   anonymous equivalent, which is why liking is the one action here that does
+   require signing in.
+
+   `sub` rather than the handle, for the same reason it's the key on
+   screenshots: a handle can be renamed and a like shouldn't detach when it is.
+   ON DELETE CASCADE so removing a screenshot takes its likes with it instead
+   of leaving rows pointing at nothing. */
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS likes (
+    screenshot_id INTEGER     NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+    remilia_sub   TEXT        NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (screenshot_id, remilia_sub)
+  )
+`);
+
 /* The stored extension decides the Content-Type this origin later serves the
    file with, so it must come from a type we accepted — never from the
    uploaded name. Both are client-controlled: a file named "x.html" declared
@@ -318,15 +337,27 @@ app.get("/auth/me", async (req, res) => {
 // Everything the map needs to place its markers.
 app.get("/screenshots", async (req, res) => {
   try {
+    /* Optional auth. An anonymous caller still gets every like *count* — those
+       aren't private — and simply gets `liked: false` throughout, because
+       there is no account to have liked anything. */
+    const account = await verifyAccount(req);
     const { rows } = await pool.query(
       // Newest submission first — posting order, deliberately not taken_at.
       // The list on the site reads as a feed of what's been added, so the
       // order has to be one every row actually has; taken_at is null for old
       // rows and for filenames with no readable date. id breaks ties.
-      `SELECT id, filename, x, z, caption, created_at, taken_at,
-              dimension, remilia_handle
-         FROM screenshots
-        ORDER BY created_at DESC, id DESC`
+      // bool_or over a screenshot with no likes is NULL, and comparing against
+      // a NULL sub is NULL for every row, so both "nobody liked this" and
+      // "nobody is asking" collapse to false through the same COALESCE.
+      `SELECT s.id, s.filename, s.x, s.z, s.caption, s.created_at, s.taken_at,
+              s.dimension, s.remilia_handle,
+              COUNT(l.remilia_sub)::int AS likes,
+              COALESCE(bool_or(l.remilia_sub = $1::text), false) AS liked
+         FROM screenshots s
+         LEFT JOIN likes l ON l.screenshot_id = s.id
+        GROUP BY s.id
+        ORDER BY s.created_at DESC, s.id DESC`,
+      [account?.sub ?? null]
     );
     res.json(rows);
   } catch (err) {
@@ -432,6 +463,68 @@ app.delete("/screenshots/:id", async (req, res) => {
     res.status(500).json({ error: "Could not delete screenshot" });
   }
 });
+
+/* ---- likes -------------------------------------------------------------
+   The one action here that genuinely requires an account. A like has to
+   belong to someone or "one each" means nothing, and the alternatives for an
+   anonymous visitor — an IP, a cookie — are neither stable nor honest about
+   what they're counting. Posting a screenshot deliberately stays open; this
+   is the exception, not a change of policy. */
+
+async function likeState(id, sub) {
+  const { rows } = await pool.query(
+    `SELECT COUNT(*)::int AS likes,
+            COALESCE(bool_or(remilia_sub = $2::text), false) AS liked
+       FROM likes WHERE screenshot_id = $1`,
+    [id, sub]
+  );
+  return rows[0];
+}
+
+/* Both directions reply with the resulting state rather than a bare 204, so
+   the page never has to infer the new count or re-fetch the whole list to
+   learn it. */
+function likeRoute(apply) {
+  return async (req, res) => {
+    const account = await verifyAccount(req);
+    if (!account) {
+      return res.status(401).json({ error: "Sign in to like a screenshot" });
+    }
+    const id = Number.parseInt(req.params.id, 10);
+    if (!Number.isInteger(id)) {
+      return res.status(400).json({ error: "Invalid id" });
+    }
+    try {
+      await apply(id, account.sub);
+      res.json(await likeState(id, account.sub));
+    } catch (err) {
+      // 23503 is the foreign key: the screenshot was deleted between the page
+      // loading and this click, so there's nothing left to attach a like to.
+      if (err.code === "23503") {
+        return res.status(404).json({ error: "Not found" });
+      }
+      console.error("PUT/DELETE like failed:", err);
+      res.status(500).json({ error: "Could not save that" });
+    }
+  };
+}
+
+// Both idempotent, so a double click or a retry after a dropped response
+// settles on the state the user asked for instead of erroring.
+app.post("/screenshots/:id/like", likeRoute((id, sub) =>
+  pool.query(
+    `INSERT INTO likes (screenshot_id, remilia_sub) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING`,
+    [id, sub]
+  )
+));
+
+app.delete("/screenshots/:id/like", likeRoute((id, sub) =>
+  pool.query(
+    `DELETE FROM likes WHERE screenshot_id = $1 AND remilia_sub = $2`,
+    [id, sub]
+  )
+));
 
 app.use((err, req, res, next) => {
   console.error(err);

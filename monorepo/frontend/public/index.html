@@ -91,6 +91,14 @@
           <p id="detailCoords" class="mono"></p>
           <p id="detailTaken" class="mono" hidden></p>
 
+          <!-- Grouped with the screenshot's own details rather than with the
+               two map-movement buttons below, since it's about the picture
+               and not about the view. -->
+          <button id="likeBtn" type="button" aria-pressed="false">
+            <span class="like-heart" aria-hidden="true">&hearts;</span>
+            <span id="likeCount">0</span>
+          </button>
+
           <button id="showOnMapBtn" type="button">Show on map</button>
           <button id="randomBtn" type="button" hidden>Random location</button>
 

@@ -40,6 +40,8 @@ const pinPreview = document.getElementById("pinPreview");
 const pinPreviewTitle = document.getElementById("pinPreviewTitle");
 const pinPreviewImg = document.getElementById("pinPreviewImg");
 const pinPreviewCoords = document.getElementById("pinPreviewCoords");
+const likeBtn = document.getElementById("likeBtn");
+const likeCount = document.getElementById("likeCount");
 const showOnMapBtn = document.getElementById("showOnMapBtn");
 const randomBtn = document.getElementById("randomBtn");
 const nearby = document.getElementById("nearby");
@@ -832,6 +834,65 @@ function renderCredit(shot) {
   detailTaken.hidden = false;
 }
 
+/* Liking is the one action here that needs an account — a like has to belong
+   to someone for "one each" to mean anything. So signed out the count still
+   shows, because it isn't private, but the control is disabled rather than
+   offering something that could only fail. The header's Sign in is the way
+   in; this button deliberately doesn't start the flow itself, since a full
+   page redirect is a lot to happen from a mis-click on a heart. */
+function renderLike(shot) {
+  /* Both facts, not just the row: with no account nothing can be liked *by
+     you*, whatever the last response said. Signing out while looking at one
+     of your own likes would otherwise leave the heart filled until the
+     re-fetch landed. */
+  const liked = Boolean(Auth.account && shot.liked);
+  const count = shot.likes || 0;
+
+  likeBtn.hidden = false;
+  likeBtn.disabled = !Auth.account;
+  likeBtn.setAttribute("aria-pressed", String(liked));
+  likeBtn.setAttribute("aria-label", Auth.account
+    ? `${liked ? "Unlike" : "Like"} this screenshot. ${count} so far.`
+    : `${count} likes. Sign in to like this screenshot.`);
+  likeCount.textContent = count;
+}
+
+/* The server answers with the resulting count either way, so nothing here has
+   to predict it — no optimistic increment to unwind when a request fails. */
+async function toggleLike() {
+  if (!openShot || !Auth.account) return;
+  const shot = openShot;
+
+  likeBtn.disabled = true;
+  try {
+    const token = await Auth.token();
+    const res = await fetch(`${API}/screenshots/${shot.id}/like`, {
+      method: shot.liked ? "DELETE" : "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error(`Like failed (${res.status})`);
+
+    // Written back onto the shot itself, so stepping away and returning shows
+    // the new state without asking again.
+    const state = await res.json();
+    shot.likes = state.likes;
+    shot.liked = state.liked;
+    playSound(state.liked ? "SUCCESS" : "CLICK");
+  } catch (err) {
+    console.error("Could not change that like:", err);
+    playSound("ERROR");
+  } finally {
+    // Re-rendered either way: on failure this restores the last state the
+    // server confirmed, rather than leaving the button stuck disabled.
+    if (openShot) renderLike(openShot);
+  }
+}
+
+likeBtn.addEventListener("click", toggleLike);
+likeBtn.addEventListener("pointerenter", () => {
+  if (!likeBtn.disabled) playSound("HOVER");
+});
+
 function renderShot(i) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
   openPin = null;
@@ -840,7 +901,7 @@ function renderShot(i) {
     shotIndex = -1;
     openShot = null;
     detailEmpty.hidden = false;
-    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, showOnMapBtn, nearby, randomBtn]) {
+    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, likeBtn, showOnMapBtn, nearby, randomBtn]) {
       el.hidden = true;
     }
     return;
@@ -867,6 +928,7 @@ function renderShot(i) {
   detailCaption.hidden = false;
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
   renderCredit(shot);
+  renderLike(shot);
 
   // Pointless with one screenshot, so the whole row goes rather than sitting
   // there permanently disabled. Same for jumping to a random *other* pin.
@@ -1063,6 +1125,9 @@ function renderAccount() {
   }
 
   renderFormAccount();
+  // Signing in or out changes whether the open screenshot can be liked, and
+  // whether it counts as liked at all.
+  if (openShot) renderLike(openShot);
 }
 
 /* Names whoever the credit will actually go to, so what the form says before
@@ -1082,6 +1147,9 @@ signInBtn.addEventListener("click", () => {
 signOutBtn.addEventListener("click", () => {
   playSound("MENU_CLOSE");
   Auth.signOut();
+  // The `liked` flags belonged to the account that just left, so they have to
+  // be re-fetched rather than left showing someone else's hearts filled in.
+  load();
 });
 
 /* ---- submission ------------------------------------------------------ */
@@ -1272,7 +1340,13 @@ function applyDimensionFilter({ keepOpen = true } = {}) {
 
 async function load() {
   try {
-    const res = await fetch(`${API}/screenshots`);
+    /* Sent so the server can mark which of these the account has already
+       liked. Absent when signed out, which only means every `liked` comes
+       back false — the counts themselves are the same either way. */
+    const token = await Auth.token();
+    const res = await fetch(`${API}/screenshots`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
     if (!res.ok) throw new Error(String(res.status));
     allShots = await res.json();
     // Stay on whatever was being viewed if it survived the reload; otherwise
@@ -1435,7 +1509,16 @@ async function start() {
    screenshots don't wait on any of it. */
 Auth.onChange(renderAccount);
 renderAccount();
-Auth.init();
+
+/* The screenshots are fetched immediately below rather than waiting on any of
+   this, so pins appear without a round trip to RemiliaNET in the way. The
+   catch is that the first load can go out before a token exists — on a
+   sign-in callback it certainly does, since the code is still being exchanged
+   — and its `liked` flags would all come back false. So it runs a second time
+   once an account has actually resolved, and only then. */
+Auth.init().then(() => {
+  if (Auth.account) load();
+});
 
 start();
 load();

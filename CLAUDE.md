@@ -91,6 +91,14 @@ way `sfx.js` is. Docs: <https://docs.remilia.net/guide/authentication>.
 still get pinned; they just carry no account. Don't turn this into a login
 wall without asking.
 
+**Liking is the one exception**, and only because a like has to belong to
+someone for "one each" to mean anything — the primary key on `likes` is what
+makes a second like a no-op rather than something to detect. The alternatives
+for an anonymous visitor (an IP, a cookie) are neither stable nor honest about
+what they'd be counting. Signed out, the count still shows, because it isn't
+private; the button is disabled rather than offering an action that could only
+fail.
+
 **The backend checks `azp`, not `aud`.** Keycloak issues access tokens for a
 login client with `aud: "account"`, so verifying `aud` against the client ID
 rejects every genuine token. `azp` is the party the token was actually issued
@@ -586,6 +594,19 @@ and set its origin variables. Source PNGs stay out of git (`.gitignore` has
   snapshot kept only so drawing the map needs no API call per pin. That makes
   it eventually stale after a rename, which is the deliberate trade against a
   request to RemiliaNET for every pin on the page.
+- `likes` is one row per account per screenshot — `PRIMARY KEY (screenshot_id,
+  remilia_sub)`, `ON DELETE CASCADE` so deleting a screenshot takes its likes
+  rather than leaving rows pointing at nothing. Keyed on `sub` for the same
+  reason screenshots are: a rename mustn't detach anyone's likes. Both routes
+  (`POST`/`DELETE /screenshots/:id/like`) are idempotent and answer with the
+  resulting `{ likes, liked }`, so the page never predicts a count and has
+  nothing to unwind when a request fails. A foreign key violation (23503)
+  means the screenshot was deleted mid-session and becomes a 404.
+- `GET /screenshots` takes **optional** auth. Anonymous callers get every
+  count — they aren't private — and `liked: false` throughout. Both "nobody
+  liked this" and "nobody is asking" collapse to false through the same
+  `COALESCE(bool_or(...), false)`, since comparing against a NULL sub is NULL
+  for every row.
 - `screenshots.player` still exists as a **legacy column**, no longer written
   or read. Kept rather than dropped because the rows written while it was in
   use still hold real values, and `DROP COLUMN` would throw them away for no
@@ -627,8 +648,11 @@ over describing it. They're on Windows; the repo is at `F:\monorepo`.
   an upload review step before sharing the URL widely. Requiring an account to
   post is now *possible*, and would be a real change in what the site is, so
   it's the user's call rather than a quiet fix.
-- Likes and claimed-chunk overlays are both planned and neither is built.
-  Likes now have the per-user identity they need (`remilia_sub` is the natural
-  unique key alongside a screenshot id). Claimed chunks need a data export
-  from whatever claim plugin the server runs — not yet decided — and would
-  render as a 16-map-pixel grid using the same coordinate conversion as pins.
+- Claimed-chunk overlays are still unbuilt. They need a data export from
+  whatever claim plugin the server runs — not yet decided — and would render
+  as a 16-map-pixel grid using the same coordinate conversion as pins. The
+  claimer-to-profile link falls out of the sign-in work for free.
+- Likes have no feed, sort or leaderboard. `GET /screenshots` returns a count
+  and a `liked` flag per row and nothing reads them anywhere but the viewer,
+  so "most liked" would be a frontend sort today and a query change if the
+  list ever grows past what's sensible to send whole.
