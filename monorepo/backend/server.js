@@ -258,6 +258,9 @@ const upload = multer({
 
 const app = express();
 app.use(cors());
+// Only for the admin PATCH below — uploads are multipart and go to multer,
+// which express.json() leaves alone.
+app.use(express.json());
 
 // Serve the stored images straight off the volume. Filenames are unique
 // forever, so the content behind one never changes — cache it as immutable.
@@ -461,6 +464,49 @@ app.delete("/screenshots/:id", async (req, res) => {
   } catch (err) {
     console.error("DELETE /screenshots/:id failed:", err);
     res.status(500).json({ error: "Could not delete screenshot" });
+  }
+});
+
+/* Attribution set by hand, for the screenshots that predate sign-in.
+
+   This is deliberately a third state and a weaker one than the other two: the
+   handle is *asserted* by the site owner rather than proved through OIDC, so
+   there is no `remilia_sub` behind it — the directory can resolve a handle to
+   a profile but not to a subject id, so there is nothing to store. The cost
+   to accept is that if one of these people renames, the stored handle goes on
+   pointing at whatever account later takes the old name. Only ever set this
+   from names the owner actually knows.
+
+   An empty handle clears the row back to unattributed, which is how a mistake
+   gets undone. */
+app.patch("/screenshots/:id", async (req, res) => {
+  if (!isAdmin(req)) {
+    return res.status(401).json({ error: "Invalid admin token" });
+  }
+
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ error: "Invalid id" });
+  }
+
+  const raw = (req.body?.remilia_handle ?? "").toString().trim();
+  const handle = raw === "" ? null : raw;
+  if (handle !== null && !HANDLE.test(handle)) {
+    return res.status(400).json({ error: "Invalid handle" });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE screenshots SET remilia_handle = $2
+        WHERE id = $1
+        RETURNING id, remilia_handle`,
+      [id, handle]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: "Not found" });
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("PATCH /screenshots/:id failed:", err);
+    res.status(500).json({ error: "Could not update that screenshot" });
   }
 });
 

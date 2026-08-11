@@ -77,9 +77,18 @@ requires moving to object storage first. Volumes are also not backed up.
 
 ## Identity and sign-in
 
-Attribution has exactly two states: a **RemiliaNET account that signed in and
-proved it**, or nothing. There is deliberately no third, weaker source — see
+A screenshot is credited to a **RemiliaNET account**, or to nothing. What is
+still ruled out is *deriving* a name from anything the client supplies — see
 the filename bullets under *Decisions already made*.
+
+A handle reaches a row two ways. Normally the uploader signed in and proved
+it, and `remilia_sub` is stored alongside. The exception is `PATCH
+/screenshots/:id` (admin-token gated), which backfills the screenshots posted
+before sign-in existed from names the owner already knows. Those carry no
+`remilia_sub`, because the directory resolves a handle to a profile but not to
+a subject id — so if one of those people renames, the stored handle goes on
+pointing at whatever account picks the old name up. That's the accepted cost
+of attributing the back catalogue; it is not a licence to guess.
 
 Sign-in is OIDC Authorization Code with PKCE against
 `https://www.remilia.net/oidc/realms/remilia`, as a **public client**
@@ -594,8 +603,8 @@ and set its origin variables. Source PNGs stay out of git (`.gitignore` has
   rename, so it proves nothing — and once signing in could prove an identity,
   an unverified name beside a verified one was just a second, weaker answer to
   the same question. Don't reintroduce it.
-- The credit therefore has exactly two states, both in `renderCredit` in
-  `app.js`: the linked handle when the uploader was signed in, or
+- The credit therefore renders in exactly two ways, both in `renderCredit` in
+  `app.js`: the linked handle when the row has one, or
   `DEFAULT_PLAYER` ("milady") when they weren't. The tilde is part of the
   profile URL only and is never shown beside a name. The viewer shows
   `Taken <date> by <name>`, or just `by <name>` when no date could be read.
