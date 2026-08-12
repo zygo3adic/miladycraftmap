@@ -114,12 +114,17 @@ rejects every genuine token. `azp` is the party the token was actually issued
 to, which is the thing worth checking — it stops a token minted for some other
 RemiliaNET app being replayed here.
 
-**Identity is resolved on the backend, never in the page.** `/api/v1` publishes
-no cross-origin policy, so a browser call to it may simply be blocked — and a
-handle the browser reported would be worth nothing anyway. The page sends its
-bearer token to our own `GET /auth/me`, which verifies the signature against
-the realm's JWKS (`jose`) and answers. `POST /submit` reads the account from
-the same header and ignores anything the body claims.
+**Identity is resolved on the backend, never in the page** — and the reason is
+trust, not CORS. A handle the browser reports about itself proves nothing, so
+the page sends its bearer token to our own `GET /auth/me`, which verifies the
+signature against the realm's JWKS (`jose`) and answers. `POST /submit` reads
+the account from the same header and ignores anything the body claims.
+
+Reading *someone else's* public profile is a different problem, and the page
+does that directly: `GET /api/v1/users/{username}` needs no token and answers
+`access-control-allow-origin: *` (measured, not documented — the docs are
+silent on CORS). That's what the hover card uses. Don't collapse the two:
+display can come straight from RemiliaNET, identity cannot.
 
 **`redirect_uri` is always `location.origin + "/"`, never hardcoded.** The site
 answers on two live origins, and the PKCE verifier lives in `sessionStorage`,
@@ -147,8 +152,31 @@ name can never become a profile link — the guess would credit whoever happens
 to hold the matching handle, who may be a different real person. This is why
 filename name-parsing was removed rather than kept alongside.
 
-Profile pages are `https://www.remilia.net/~<handle>` — note the tilde.
-`Auth.profileUrl()` is the only place that URL is built.
+Profile pages are `https://www.remilia.net/~<handle>` — note the tilde, which
+belongs to the URL and is never shown beside a name. Every RemiliaNET URL is
+built in one place, the helpers at the bottom of `auth.js`: `profileUrl`,
+`profileApiUrl`, and `imageUrl` (which has to handle both, because `pfpUrl`
+comes back site-relative on a profile and absolute inside its friends list).
+
+**Hovering a handle raises `#profileCard`** — avatar, display name, beetles
+and social credit, from that account's public profile. It is `position: fixed`
+at the top level rather than inside `#detail`, whose `overflow: hidden` and
+scrolling side column would both clip it; the same `pointer-events: none` rule
+as `#pinPreview` applies, or the card takes the hover from the link underneath
+and the two flicker forever. Any scroll or resize hides it, since the position
+comes from a viewport rect.
+
+Profiles are cached per handle for the session, **misses included** — the API
+documents no rate limit, so assume there is one, and an unresolvable handle
+would otherwise be re-requested on every hover. The card's colours all derive
+from `--h`, set to the account's own `color` (a hue), through the same HSL
+formulas as the rest of the site — so it stays one system rather than a second
+palette, and falls back to `--theme-h` for a profile without one.
+
+`connections` on that response carries linked GitHub/Twitter/Discord accounts.
+Deliberately not shown: it's irrelevant to a Minecraft map, and it would turn
+a casual hover into a cross-platform identity lookup. The profile link is
+there for anyone who wants to go and look.
 
 `REMILIA_CLIENT_ID` must be set on **both** services: the frontend starts the
 flow with it, the backend checks `azp` against it. Unset fails closed on both —

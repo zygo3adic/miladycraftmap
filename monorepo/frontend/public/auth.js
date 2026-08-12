@@ -17,10 +17,11 @@
   const CLIENT_ID = CFG.remiliaClientId || "";
   const API = CFG.apiUrl || "";
 
-  /* Not deployment-specific, so it stays a constant rather than another
-     Railway variable to keep in sync. The paths come from the realm's
-     discovery document. */
-  const ISSUER = "https://www.remilia.net/oidc/realms/remilia";
+  /* Not deployment-specific, so these stay constants rather than more Railway
+     variables to keep in sync. The OIDC paths come from the realm's discovery
+     document. */
+  const ORIGIN = "https://www.remilia.net";
+  const ISSUER = `${ORIGIN}/oidc/realms/remilia`;
   const AUTHORIZE_URL = `${ISSUER}/protocol/openid-connect/auth`;
   const TOKEN_URL = `${ISSUER}/protocol/openid-connect/token`;
 
@@ -284,10 +285,21 @@
     token,
     onChange: (fn) => listeners.add(fn),
     /* Profile pages live at remilia.net/~handle. Only ever called with a
-       verified handle: the Minecraft name on a screenshot is a different
-       namespace, and pointing it here would credit whoever happens to hold
-       the matching RemiliaNET account. */
-    profileUrl: (handle) => `https://www.remilia.net/~${encodeURIComponent(handle)}`,
+       handle the row actually carries: the Minecraft name on a screenshot is
+       a different namespace, and pointing it here would credit whoever
+       happens to hold the matching RemiliaNET account. */
+    profileUrl: (handle) => `${ORIGIN}/~${encodeURIComponent(handle)}`,
+
+    /* Public and CORS-open (`access-control-allow-origin: *`), so the page
+       reads profiles for itself. That's the opposite of /auth/me, which has
+       to go through our backend — but for a different reason: this is
+       display, and nothing here is trusted to say who *you* are. */
+    profileApiUrl: (handle) => `${ORIGIN}/api/v1/users/${encodeURIComponent(handle)}`,
+
+    /* A profile's own `pfpUrl` comes back as a site-relative path while the
+       ones nested under friends are absolute, so both have to work. */
+    imageUrl: (path) =>
+      /^https?:\/\//.test(path || "") ? path : `${ORIGIN}${path || ""}`,
   });
 
   window.Auth = Auth;

@@ -36,6 +36,10 @@ const detailImg = document.getElementById("detailImg");
 const detailCaption = document.getElementById("detailCaption");
 const detailCoords = document.getElementById("detailCoords");
 const detailTaken = document.getElementById("detailTaken");
+const profileCard = document.getElementById("profileCard");
+const profileCardPfp = document.getElementById("profileCardPfp");
+const profileCardName = document.getElementById("profileCardName");
+const profileCardStats = document.getElementById("profileCardStats");
 const pinPreview = document.getElementById("pinPreview");
 const pinPreviewTitle = document.getElementById("pinPreviewTitle");
 const pinPreviewImg = document.getElementById("pinPreviewImg");
@@ -800,6 +804,104 @@ function renderPins(shots) {
 const DEFAULT_CAPTION = "Untitled";
 const DEFAULT_PLAYER = "milady";
 
+/* ---- profile hover card -------------------------------------------------
+   Hovering a handle raises a small card from that account's public
+   RemiliaNET profile. The endpoint answers `access-control-allow-origin: *`,
+   so the page reads it directly — no token, and nothing for our backend to
+   proxy. Unlike /auth/me, which must be verified server-side, this is only
+   ever display: the card says who the credit points at, never who you are. */
+
+const PROFILE_DELAY_MS = 180;
+const PROFILE_GAP = 10;
+
+/* Cached per handle for the session, misses included. The API documents no
+   rate limit, so the safe reading is that there is one — and a handle that
+   doesn't resolve would otherwise be re-requested on every single hover. */
+const profiles = new Map();
+
+let profileTimer = 0;
+let profileToken = 0;
+
+async function fetchProfile(handle) {
+  if (profiles.has(handle)) return profiles.get(handle);
+  let profile = null;
+  try {
+    const res = await fetch(Auth.profileApiUrl(handle));
+    if (res.ok) profile = (await res.json())?.user ?? null;
+  } catch (err) {
+    // A card that can't be built is not worth interrupting anything over.
+    console.error(`Could not load the profile for ${handle}:`, err);
+  }
+  profiles.set(handle, profile);
+  return profile;
+}
+
+function hideProfileCard() {
+  clearTimeout(profileTimer);
+  profileToken++; // anything still in flight is now stale
+  profileCard.hidden = true;
+}
+
+function placeProfileCard(anchor) {
+  profileCard.hidden = false; // it has no size while display: none
+
+  const a = anchor.getBoundingClientRect();
+  const w = profileCard.offsetWidth;
+  const h = profileCard.offsetHeight;
+
+  let left = a.left + a.width / 2 - w / 2;
+  let top = a.top - h - PROFILE_GAP;
+  // Above by default, flipped under when the anchor is near the top edge.
+  if (top < PROFILE_GAP) top = a.bottom + PROFILE_GAP;
+
+  // position: fixed, so the viewport is what it has to stay inside.
+  left = Math.max(PROFILE_GAP, Math.min(innerWidth - w - PROFILE_GAP, left));
+  top = Math.max(PROFILE_GAP, Math.min(innerHeight - h - PROFILE_GAP, top));
+
+  profileCard.style.left = `${left}px`;
+  profileCard.style.top = `${top}px`;
+}
+
+async function showProfileCard(handle, anchor) {
+  const token = ++profileToken;
+  const profile = await fetchProfile(handle);
+  // Superseded by a later hover, or nothing to show.
+  if (token !== profileToken || !profile) return;
+
+  // The account's own hue drives every colour on the card, through the same
+  // formulas the site derives its surfaces from.
+  profileCard.style.setProperty("--h", profile.color ?? "var(--theme-h)");
+  profileCardName.textContent = profile.displayName || handle;
+  profileCardStats.textContent =
+    `${(profile.beetles ?? 0).toLocaleString()} beetles · ` +
+    `${(profile.socialCredit ?? 0).toLocaleString()} social credit`;
+  setImgSrc(profileCardPfp, Auth.imageUrl(profile.pfpUrl));
+
+  placeProfileCard(anchor);
+}
+
+/* Mouse only, and after a beat. A card that appeared instantly would flash
+   every time the pointer crossed a name on its way somewhere else, and the
+   first appearance for a handle is a request. Touch fires pointerenter on a
+   tap, and the card would then sit there until the next one. */
+function attachProfileCard(el, getHandle) {
+  el.addEventListener("pointerenter", (e) => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    const handle = getHandle();
+    if (!handle) return;
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(() => showProfileCard(handle, el), PROFILE_DELAY_MS);
+  });
+  el.addEventListener("pointerleave", hideProfileCard);
+  el.addEventListener("blur", hideProfileCard);
+}
+
+/* The position comes from a viewport rect that any scroll or resize
+   invalidates. Capture phase, so this also catches the side column scrolling
+   under the card rather than only the window. */
+addEventListener("scroll", hideProfileCard, true);
+addEventListener("resize", hideProfileCard);
+
 /* Two states, and only two: a RemiliaNET account that signed in and proved
    itself, or DEFAULT_PLAYER. Nothing in between — an unverified name is not a
    weaker form of attribution, it's a guess, and a guess printed next to a
@@ -815,6 +917,9 @@ const DEFAULT_PLAYER = "milady";
    to the minute. A name always shows, so every screenshot carries a credit;
    the date only when one could be read off the filename. */
 function renderCredit(shot) {
+  // The link element is about to be replaced; a card still open against the
+  // old one would be stranded, since a removed element fires no pointerleave.
+  hideProfileCard();
   detailTaken.replaceChildren();
 
   const taken = (shot.taken_at || "").replace("T", " ").slice(0, 16);
@@ -827,6 +932,7 @@ function renderCredit(shot) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = shot.remilia_handle;
+    attachProfileCard(link, () => shot.remilia_handle);
     detailTaken.append(link);
   } else {
     detailTaken.append(DEFAULT_PLAYER);
@@ -1518,6 +1624,11 @@ async function start() {
    screenshots don't wait on any of it. */
 Auth.onChange(renderAccount);
 renderAccount();
+
+/* Attached once, unlike the credit link which is rebuilt per screenshot —
+   accountLink is a permanent element, so the handle is read at hover time
+   rather than baked in while it may still be unknown. */
+attachProfileCard(accountLink, () => Auth.account?.handle);
 
 /* The screenshots are fetched immediately below rather than waiting on any of
    this, so pins appear without a round trip to RemiliaNET in the way. The

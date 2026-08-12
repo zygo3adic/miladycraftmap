@@ -782,6 +782,58 @@ button.close:active { transform: none; box-shadow: none; }
 .credit-link:hover { text-decoration: underline; }
 .credit-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* ---- profile hover card ------------------------------------------------ */
+
+/* Every colour here comes off `--h`, which app.js sets to the account's own
+   `color` from RemiliaNET — the same HSL formulas the rest of the site
+   derives its surfaces from, just driven by a different hue, so it re-themes
+   with the site rather than being a second palette. Falls back to the site
+   hue, so a profile without one can't come out unstyled. */
+#profileCard {
+  --h: var(--theme-h);
+  position: fixed;
+  z-index: 10;
+  /* max-content so it only grows to what it needs; the cap is just a guard
+     against a very long display name, and is set past what the stats line
+     wants so the two figures stay on one row. */
+  width: max-content;
+  max-width: 300px;
+  /* The card opens over the pointer's approach path. Without this it takes
+     the hover, the link underneath loses it, the card hides, and the two
+     flicker against each other forever — same reason #pinPreview needs it. */
+  pointer-events: none;
+  border-color: hsl(var(--h), 50%, 75%);
+  background-color: hsl(var(--h), 80%, 95%);
+}
+
+#profileCard .module-body {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+}
+
+#profileCardPfp {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border: 1px solid hsl(var(--h), 50%, 75%);
+  border-radius: var(--radius-btn);
+  background: hsl(var(--h), 70%, 89%);
+}
+
+#profileCardName {
+  margin: 0;
+  line-height: 1.3;
+  color: hsl(var(--h), 35%, 18%);
+}
+
+#profileCardStats {
+  margin: 3px 0 0;
+  color: hsl(var(--h), 25%, 42%);
+}
+
 /* ---- form ------------------------------------------------------------- */
 
 #form label {

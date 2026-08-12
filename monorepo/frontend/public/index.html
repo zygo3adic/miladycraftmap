@@ -174,6 +174,20 @@
     </div>
   </div>
 
+  <!-- Hover card for a RemiliaNET handle. Top level and position: fixed, so
+       neither #detail's overflow: hidden nor the side column's scrolling can
+       clip it. aria-hidden because it only ever repeats what the link it
+       describes already says. -->
+  <div id="profileCard" class="module" hidden aria-hidden="true">
+    <div class="module-body">
+      <img id="profileCardPfp" alt="" draggable="false">
+      <div>
+        <p id="profileCardName"></p>
+        <p id="profileCardStats" class="mono"></p>
+      </div>
+    </div>
+  </div>
+
   <footer id="foot">
     Made with <span class="heart">♥</span> by a milady
   </footer>
