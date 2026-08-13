@@ -59,6 +59,8 @@ const shotPos = document.getElementById("shotPos");
 const prevBtn = document.getElementById("prevBtn");
 const nextBtn = document.getElementById("nextBtn");
 const fileInput = document.getElementById("file");
+const formArt = document.getElementById("formArt");
+const formPreviewImg = document.getElementById("formPreviewImg");
 const dimField = document.getElementById("dimField");
 const fdim = document.getElementById("fdim");
 const fx = document.getElementById("fx");
@@ -1363,10 +1365,44 @@ function takenAtFromFilename(name) {
 
 let takenAt = null;
 
+/* The chosen file takes the decoration's place, so the panel shows what is
+   about to be posted rather than a placeholder. Read straight off the File
+   with an object URL — nothing is uploaded to produce it and there's no
+   FileReader round trip to wait on.
+
+   Deliberately not setImgSrc: that exists to cover network latency with a
+   skeleton, and a blob from the local disk has none to cover. */
+let previewUrl = null;
+
+function setFormPreview(file) {
+  // An object URL pins the file in memory until it's revoked, and this form
+  // gets used repeatedly without a reload.
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = null;
+
+  if (!file) {
+    formPreviewImg.hidden = true;
+    formPreviewImg.removeAttribute("src");
+    formArt.hidden = false;
+    return;
+  }
+
+  previewUrl = URL.createObjectURL(file);
+  formPreviewImg.src = previewUrl;
+  formPreviewImg.hidden = false;
+  formArt.hidden = true;
+}
+
+// A file the browser can't decode would leave an empty frame, so fall back to
+// the art. The accept attribute filters the picker, not what can be dropped
+// in or renamed into place.
+formPreviewImg.addEventListener("error", () => setFormPreview(null));
+
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
   const coords = file && coordsFromFilename(file.name);
   takenAt = file ? takenAtFromFilename(file.name) : null;
+  setFormPreview(file);
 
   const found = [];
   if (coords) {
@@ -1421,6 +1457,7 @@ submitBtn.addEventListener("click", async () => {
     say("Added to the map.", "ok");
     fileInput.value = "";
     captionInput.value = "";
+    setFormPreview(null); // back to the decoration, ready for the next one
     // Clear alongside the file input, or the next upload inherits it.
     takenAt = null;
     coordHint.hidden = true;

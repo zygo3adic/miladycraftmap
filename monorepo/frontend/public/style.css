@@ -894,13 +894,37 @@ button.close:active { transform: none; box-shadow: none; }
   line-height: 1.6;
 }
 
-/* The form is short but its panel is as tall as the map beside it, so there's
-   a lot of nothing under the button. Flex column purely so the art below can
-   take `margin-top: auto` and settle at the bottom of whatever is left; every
-   child stretches to full width exactly as it did as a block. */
+/* The fields are short but the panel is as tall as the map beside it. Flex
+   column so #formPreview can absorb the slack above them, which settles the
+   fields at the bottom without pinning anything by hand; every field still
+   stretches to full width exactly as it did as a block. */
 #form > .module-body {
   display: flex;
   flex-direction: column;
+}
+
+/* Takes whatever height is left and centres one of two things in it: the
+   braille art, or the chosen file. Deliberately no `min-height: 0` — it must
+   not shrink below the art's own height, and the body scrolls instead if the
+   panel is too short to hold everything. */
+#formPreview {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding-bottom: 6px;
+}
+
+/* `contain` so a screenshot of any shape fits without cropping — these are
+   full-size Minecraft captures and the panel is nothing like their aspect. */
+#formPreviewImg {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-btn);
+  background: var(--surface-2h);
 }
 
 /* The one element on the site that isn't --sans, and deliberately so. Braille
@@ -909,12 +933,8 @@ button.close:active { transform: none; box-shadow: none; }
    a per-glyph fallback at whatever width that font used, including the U+2800
    blanks the art is padded with. These are all local faces, so it stays true
    that the site makes no external font request. */
-/* `margin: auto 0` on the last flex item splits the column's leftover space
-   evenly above and below it, which centres the art in whatever gap the form
-   happens to leave rather than pinning it to either end. */
 #formArt {
-  margin: auto 0;
-  align-self: center;
+  margin: 0;
   font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
   font-size: 16px;
   line-height: 1.15;

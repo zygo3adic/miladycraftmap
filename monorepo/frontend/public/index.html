@@ -122,6 +122,25 @@
           <button class="close" id="formClose" type="button" aria-label="Close">&times;</button>
         </div>
         <div class="module-body">
+          <!-- Fills the space above the fields: the braille art until a file
+               is chosen, then that file's own preview. aria-hidden on the art
+               because a screen reader has nothing to gain from braille dot
+               patterns read out as characters. The <pre> is at column 0 on
+               purpose — it keeps every space, so HTML indentation would shift
+               the whole figure sideways. -->
+          <div id="formPreview">
+<pre id="formArt" aria-hidden="true">
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀      ⢠⣄⣀
+⠀⠀⠀⠀⣠⠶⠾⠟⠃⠀⠀⠀⠀⠀⠀⠀  ⠈⠙⠳⣆⠀ ⠀
+   ⣤⠟⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀   ⢠⣴⣶⣶⡌⠀
+  ⠘⠁⢠⢶⢾⣯⣍⡁⠀⠀⠀⠀⠀   ⢰⣧⣨⣿⢸⠄ ⠀
+   ⣠⢾⣷⣾⣿⣿⣷⠀⠀     ⠀⠀⢠⢿⣿⡿⡎⠀ ⠀
+   ⠃⢹⡘⢿⣿⡟⣹⠀     ⠀⠀⠘⢤⣉⣑⠁⠀ ⠀⠀⠀
+     ⠙⣦⣤⠔⠋⠀⠀⠀⠀⠀⠀⠀⠀⠀
+</pre>
+            <img id="formPreviewImg" alt="The screenshot you chose" draggable="false" hidden>
+          </div>
+
           <label for="file">Screenshot</label>
           <input id="file" type="file" accept="image/png,image/jpeg,image/webp">
 
@@ -154,20 +173,6 @@
 
           <button id="submitBtn" type="button" class="primary">Add to map</button>
           <p id="formMsg" hidden></p>
-
-          <!-- Decoration for the space under the form. aria-hidden because a
-               screen reader has nothing to gain from braille dot patterns
-               read out as characters. Indented to column 0 on purpose: <pre>
-               keeps every space, so HTML indentation would shift the art. -->
-<pre id="formArt" aria-hidden="true">
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀      ⢠⣄⣀
-⠀⠀⠀⠀⣠⠶⠾⠟⠃⠀⠀⠀⠀⠀⠀⠀  ⠈⠙⠳⣆⠀ ⠀
-   ⣤⠟⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀   ⢠⣴⣶⣶⡌⠀
-  ⠘⠁⢠⢶⢾⣯⣍⡁⠀⠀⠀⠀⠀   ⢰⣧⣨⣿⢸⠄ ⠀
-   ⣠⢾⣷⣾⣿⣿⣷⠀⠀     ⠀⠀⢠⢿⣿⡿⡎⠀ ⠀
-   ⠃⢹⡘⢿⣿⡟⣹⠀     ⠀⠀⠘⢤⣉⣑⠁⠀ ⠀⠀⠀
-     ⠙⣦⣤⠔⠋⠀⠀⠀⠀⠀⠀⠀⠀⠀
-</pre>
         </div>
       </aside>
 

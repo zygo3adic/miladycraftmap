@@ -220,6 +220,17 @@ directly. `#detail` is the resting state, so the column is never empty and the
 split never changes width, which would resize the map and shift the view under
 the user. Below 900px the grid collapses to one column and the two stack.
 
+**The upload form is `#formPreview` on top, fields at the bottom.** The
+preview block takes `flex: 1` of the column, which settles the fields against
+the bottom without pinning them, and holds one of two things: the braille art,
+or — once a file is chosen — that file itself, via an object URL off the
+`File`. Nothing is uploaded to produce it. `setFormPreview` owns the swap and
+revokes the previous URL, since an object URL pins the file in memory until it
+is, and the form is used repeatedly without a reload. It deliberately doesn't
+use `setImgSrc`: that exists to cover network latency with a skeleton, and a
+blob from local disk has none to cover. A file the browser can't decode falls
+back to the art rather than leaving an empty frame.
+
 `#detail` is a viewer, not a pop-up: it opens on the most recent submission
 and `#shotSteps` — the arrows inside `#shotNav`, under the image — steps
 through `shots` in posting order: left is newer, right is older, both disabled
@@ -381,8 +392,8 @@ readout doesn't jitter as it updates, which was the only reason a mono face
 was there. Losing JetBrains Mono also removed the site's only external
 requests — there is no longer any call to fonts.googleapis.com.
 
-The one exception is `#formArt`, the braille decoration filling the empty space
-under the upload form, which uses a local monospace stack. Block art needs the
+The one exception is `#formArt`, the braille decoration in `#formPreview`
+above the upload fields, which uses a local monospace stack. Block art needs the
 same advance for every character or the rows skew, and RemiliaMincho has no
 braille glyphs — every one, including the U+2800 blanks the art is padded
 with, would otherwise be resolved by a per-glyph fallback at whatever width
