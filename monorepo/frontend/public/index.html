@@ -81,28 +81,51 @@
         <div class="module-body">
           <img id="detailImg" alt="" draggable="false">
 
+          <!-- Icons are inline SVG rather than unicode symbols: RemiliaMincho
+               is the only font here and it already has known gaps (see the
+               braille art), so a glyph it lacked would render as a tofu box
+               in the middle of the row. SVG also inherits currentColor. -->
           <div id="shotNav">
-            <p id="detailCaption"></p>
+            <!-- The caption and jumping to its pin: both about *this*
+                 screenshot, so they share the left track. -->
+            <div id="shotTitle">
+              <p id="detailCaption"></p>
+              <button id="showOnMapBtn" class="icon-btn" type="button"
+                      aria-label="Show on map" title="Show on map">
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <circle cx="8" cy="8" r="3.3"/>
+                  <path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15"/>
+                </svg>
+              </button>
+            </div>
 
             <!-- Wrapped so the stepper can hide on its own with a single
-                 screenshot while the like button beside it stays. -->
-            <span id="shotSteps">
+                 screenshot while the row around it stays. -->
+            <div id="shotSteps">
               <button id="prevBtn" class="nav-btn" type="button" aria-label="Newer screenshot">&lsaquo;</button>
               <span id="shotPos" class="mono" aria-live="polite"></span>
               <button id="nextBtn" class="nav-btn" type="button" aria-label="Older screenshot">&rsaquo;</button>
-            </span>
+            </div>
 
-            <button id="likeBtn" type="button" aria-pressed="false">
-              <span class="like-heart" aria-hidden="true">&hearts;</span>
-              <span id="likeCount">0</span>
-            </button>
+            <div id="shotActions">
+              <button id="randomBtn" class="icon-btn" type="button" hidden
+                      aria-label="Random location" title="Random location">
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <path d="M1.4 4.5h2.4c2 0 2.6 7 4.6 7h3.9"/>
+                  <path d="M1.4 11.5h2.4c2 0 2.6-7 4.6-7h3.9"/>
+                  <path d="M12 2.6l2.6 1.9L12 6.4M12 9.6l2.6 1.9L12 13.4"/>
+                </svg>
+              </button>
+
+              <button id="likeBtn" type="button" aria-pressed="false">
+                <span class="like-heart" aria-hidden="true">&hearts;</span>
+                <span id="likeCount">0</span>
+              </button>
+            </div>
           </div>
 
           <p id="detailCoords" class="mono"></p>
           <p id="detailTaken" class="mono" hidden></p>
-
-          <button id="showOnMapBtn" type="button">Show on map</button>
-          <button id="randomBtn" type="button" hidden>Random location</button>
 
           <section id="nearby" hidden>
             <h3 class="nearby-title">Nearby</h3>

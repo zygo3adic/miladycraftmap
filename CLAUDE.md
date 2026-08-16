@@ -234,12 +234,17 @@ back to the art rather than leaving an empty frame.
 `#detail` is a viewer, not a pop-up: it opens on the most recent submission
 and `#shotSteps` — the arrows inside `#shotNav`, under the image — steps
 through `shots` in posting order: left is newer, right is older, both disabled
-at the ends. `#shotNav` is a three-track grid: caption left, stepper centred,
-like button right. Its outer tracks are `minmax(0, 1fr)` rather than `1fr`,
+at the ends. `#shotNav` is a three-track grid: `#shotTitle` (caption + Show on
+map) left, stepper centred, `#shotActions` (Random location + like) right. Its outer tracks are `minmax(0, 1fr)` rather than `1fr`,
 because a grid track's automatic minimum is its content — a long caption would
 otherwise widen its own track and push the stepper off centre instead of
 truncating, and captions run to 280 characters. The caption ellipsises and
 keeps its full text in a `title`.
+
+Both icon buttons are **inline SVG, not unicode symbols** — RemiliaMincho is
+the only font and it demonstrably has gaps (see the braille art), so a glyph it
+lacked would render as a tofu box mid-row. They stroke `currentColor`, so they
+follow whatever the button's text colour does.
 
 The stepper and the row hide independently: with one screenshot the stepper
 goes and the row stays, since it still carries the caption and the like
@@ -256,12 +261,14 @@ user. Use `showShot()` when something should also bring the viewer forward.
 to the same *position* when the current one is gone, so deleting lands on the
 next one along rather than jumping to the top.
 
-Below the image: **Show on map** centres the map on the current pin and zooms
-to `SHOW_ON_MAP_SCALE` if the view is wider than that, because at the fully
+**Show on map** sits beside the caption in `#shotTitle`, as a crosshair
+`.icon-btn`. It centres the map on the current pin and zooms to
+`SHOW_ON_MAP_SCALE` if the view is wider than that, because at the fully
 zoomed-out end centring alone moves almost nothing. `applyTransform` still
 clamps, so an edge pin ends up as close to centre as the map allows.
 
-**Random location** (directly under it) jumps to a different pin and does both
+**Random location** is the shuffle `.icon-btn` left of the like button. It
+jumps to a different pin and does both
 things at once — opens its screenshot and centres the map on it, sharing
 `showOpenShotOnMap()`. It picks from the *pins*, not from world coordinates:
 most of an 11360-block map is terrain nobody has photographed, so a random
@@ -405,7 +412,7 @@ inherit one, and this stylesheet has no `font: inherit` reset, so they'd fall
 back to the browser default. `RemiliaWestern-Regular.woff2` is still in
 `fonts/` — unreferenced, but there if the wordmark ever wants it back.
 
-**`[hidden]` needs `!important` here.** `.module.floating` sets an explicit
+**`[hidden]` needs `!important` here.** `#side > .module` sets an explicit
 `display: flex`, which outranks the UA stylesheet's `[hidden] { display:
 none }` — without the override in `style.css`, the detail and upload panels
 are permanently visible even though `app.js` toggles the attribute correctly.

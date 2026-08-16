@@ -202,11 +202,9 @@ img.is-loading {
   overflow: hidden;
 }
 
-/* Map and screenshot sit side by side, equal halves. `flex: 1 1 0` with
-   min-width 0 is what makes them actually equal — `1 1 auto` would let the
-   map's content bias the split. */
-/* Grid rather than flex: two `1fr` tracks are exactly equal, where flex
-   `1 1 0` left them a couple of pixels apart through subpixel rounding. */
+/* Map and screenshot sit side by side, equal halves. Grid rather than flex:
+   two `1fr` tracks are exactly equal, where flex `1 1 0` left them a couple
+   of pixels apart through subpixel rounding. */
 #workspace {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -249,12 +247,8 @@ img.is-loading {
 
 /* ---- like -------------------------------------------------------------- */
 
-/* The right-hand track of #shotNav, pinned to its edge — level with the
-   stepper arrows rather than down among the map buttons, since liking acts on
-   the picture and not on the view. */
+/* Keeps its count beside the heart; #shotActions handles where it sits. */
 #likeBtn {
-  grid-column: 3;
-  justify-self: end;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -279,19 +273,34 @@ img.is-loading {
 }
 #likeBtn[aria-pressed="true"] .like-heart { color: var(--on-accent-text); }
 
-/* ---- show on map + nearby --------------------------------------------- */
-
-#showOnMapBtn {
-  width: 100%;
-  margin-top: 14px;
+/* Small square actions in the nav row. The base button rule already carries
+   the tactile edge and the active-state press; only the box and what sits
+   inside it change. */
+.icon-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
 }
 
-/* Deliberately the plain button styling, matching Show on map above it —
-   these are a pair of map-movement actions and reading as one costs nothing. */
-#randomBtn {
-  width: 100%;
-  margin-top: 12px;
+/* Stroked rather than filled, and off currentColor, so the icons inherit
+   whatever the button's text colour is doing — including the inverted colour
+   a pressed state would give them. */
+.icon-btn svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
+
+/* ---- nearby ------------------------------------------------------------ */
 
 #nearby {
   margin-top: 16px;
@@ -383,6 +392,27 @@ img.is-loading {
   display: flex;
   gap: 10px;
   align-items: center;
+}
+
+/* Left track: the caption and the jump-to-pin button. The caption shrinks and
+   ellipsises while the button stays pinned beside it — the alternative,
+   letting the button take the track's far edge, would leave it floating a
+   long way from the title it belongs to whenever the caption is short. */
+#shotTitle {
+  grid-column: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Right track, packed against the edge. */
+#shotActions {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .nav-btn {
@@ -677,9 +707,9 @@ button.danger:active {
   box-shadow: 0 0 0 0 var(--danger), 0 2px 1.5px 0 rgba(0, 0, 0, 0.12);
 }
 
-/* Small square-ish toggles, flush inside their own bordered group. */
-/* Standing on their own now, so they take the normal tactile treatment at a
-   smaller size rather than looking like bare text. */
+/* Standing on their own rather than inside a bordered tray, so they take the
+   normal tactile treatment at a smaller size rather than looking like bare
+   text. */
 .layerBtn {
   padding: 3px 11px;
   font-size: 12px;
@@ -722,12 +752,18 @@ button.close:active { transform: none; box-shadow: none; }
 
 /* ---- screenshot panel ------------------------------------------------- */
 
-/* Crossfade when stepping between screenshots: app.js adds .is-loading (which
-   drops opacity to 0) before setting a new src, then removes it once the new
-   image has actually loaded — so this transition is what makes the swap fade
-   rather than pop, without needing a second stacked <img>. No pulse here
-   (unlike the thumbnails' img.is-loading): animating opacity for a pulse
-   would fight the fade this transition is doing on the same property. */
+/* Fades out and back in when stepping between screenshots — through the panel
+   background rather than a true crossfade, which would need a second stacked
+   <img>. swapDetailImage in app.js adds .is-loading (opacity 0), waits out
+   both this duration and the incoming image's decode, then swaps src while
+   invisible and removes the class. So the duration below and DETAIL_FADE_MS
+   must match: driving the fade off `load` instead doesn't work, because a
+   cached image fires it a frame or two in and sends opacity back to 1 from
+   about 0.8, which reads as no animation at all.
+
+   No pulse here (unlike the thumbnails' img.is-loading): animating opacity
+   for a pulse would fight the fade this transition is doing on the same
+   property. */
 #detailImg {
   display: block;
   width: 100%;
@@ -751,7 +787,7 @@ button.close:active { transform: none; box-shadow: none; }
    truncation has something to measure against; captions run to 280 characters
    and the panel is half the page. */
 #detailCaption {
-  grid-column: 1;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   line-height: 1.6;
