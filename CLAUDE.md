@@ -211,6 +211,15 @@ Layout is RemiStats' document model rather than a full-bleed map: the map sits
 in a bordered `.module` with a `.module-header` strip (title, layer switcher,
 coordinate readout).
 
+**Each panel's header carries its own CJK marker** where a shared `◆` used to
+be — 寰宇 for the map, 截图 for the viewer, 钉上 for the upload form. It's
+`content: attr(data-mark)` off the title element rather than a per-panel CSS
+selector, so the character lives beside the title it labels and a new panel
+needs no new rule. `#pinPreview` is a `.module` nested *inside* `#mapModule`
+and shows no marker at all (`content: none`, and it opts out simply by having
+no attribute). RemiliaMincho has no CJK, so these resolve through the system
+stack — local faces, so still no external font request.
+
 `#workspace` is a two-column grid — map left, screenshot right, deliberately
 equal. `grid-template-columns: 1fr 1fr` rather than flex, because `flex: 1 1 0`
 left the halves a couple of pixels apart through subpixel rounding. The right

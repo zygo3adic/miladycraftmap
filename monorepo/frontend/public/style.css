@@ -460,6 +460,22 @@ img.is-loading {
   color: var(--accent);
 }
 
+/* A panel can carry its own marker in place of the shared diamond. Held as an
+   attribute rather than a structural selector for two reasons: the character
+   sits next to the title it labels, and #pinPreview — a .module nested inside
+   #mapModule — simply doesn't opt in, where a descendant selector would have
+   had to exclude it.
+
+   RemiliaMincho has no CJK glyphs, so these resolve through the system stack.
+   Those are local faces, so the site still makes no external font request.
+   They also need real size: a 10px diamond reads fine, two 10px characters
+   would not. */
+.module-title[data-mark]::before {
+  content: attr(data-mark);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
 #mapModule > .module-body {
   position: relative;
   flex: 1 1 auto;
