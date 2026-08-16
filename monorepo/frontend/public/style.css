@@ -28,11 +28,23 @@
   --highlight: hsl(var(--theme-h), 80%, 100%);
 
   --text: hsl(var(--theme-h), 35%, 18%);
-  --text-muted: #6b7280;
+  /* Neutral black at alpha rather than a tinted grey (this was #6b7280,
+     Tailwind's blue-leaning gray-500). Harmless while the site was
+     permanently blue; once signing in re-themes it, a blue-grey sat wrong
+     against a green or red hue. Black at alpha is correct at every hue.
+     Ported from the reference's --text-secondary. */
+  --text-muted: #0000008c;
   --on-accent-text: #fefefe;
 
+  /* The deep, saturated tone the reference site uses for CJK specifically —
+     its --chinese. Darker and more saturated than --accent, which is what
+     lets a CJK marker sit beside Latin text as a second colour rather than
+     as a highlight. */
+  --chinese: hsl(var(--theme-h), 65%, 31%);
+
   --input-bg: #ffffff;
-  --hover: #eef1f5;
+  /* Hue-derived, so it follows a re-theme; was a fixed #eef1f5 blue-grey. */
+  --hover: hsla(var(--theme-h), 60%, 85%, 0.3);
 
   --danger: #b4453a;
   --danger-soft: #f6dcd8;
@@ -478,6 +490,7 @@ img.is-loading {
   content: attr(data-mark);
   font-size: 14px;
   letter-spacing: 0;
+  color: var(--chinese);
 }
 
 #mapModule > .module-body {

@@ -196,7 +196,15 @@ periwinkle panels, Remilia display type, tactile buttons. Two rules keep it
 coherent:
 
 **One hue drives everything.** `--theme-h` (currently `227`) generates every
-surface, border and text colour through the reference site's own formulas —
+surface, border and text colour through the reference site's own formulas.
+
+Two variables are deliberately *not* hue-derived. `--text-muted` is
+`#0000008c` — neutral black at alpha, not a tinted grey — because it has to
+sit correctly against every hue an account might theme the site to; it was
+`#6b7280` (a blue-leaning grey), which looked wrong under a green or red hue
+and also failed WCAG AA at 4.11:1 where the neutral passes at 4.59:1.
+`--on-accent-text` and the danger colours are fixed for the same reason.
+Everything else is a formula —
 `--surface-2h: hsl(h, 70%, 89%)`, `--border-light: hsl(h, 50%, 75%)`,
 `--accent: hsl(h, 60%, 45%)`, `--text: hsl(h, 35%, 18%)` and so on. Re-theming
 the site means changing that one number, so don't reintroduce hardcoded hexes
@@ -243,7 +251,11 @@ in a bordered `.module` with a `.module-header` strip (title, layer switcher,
 coordinate readout).
 
 **Each panel's header carries its own CJK marker** where a shared `◆` used to
-be — 寰宇 for the map, 截图 for the viewer, 钉上 for the upload form. It's
+be — 寰宇 for the map, 截图 for the viewer, 钉上 for the upload form. They take
+`--chinese` (`hsl(h, 65%, 31%)`), the reference site's own colour for CJK
+specifically: deeper and more saturated than `--accent`, which is what lets
+the marker read as a second colour beside the Latin title rather than as a
+highlight on it. It's
 `content: attr(data-mark)` off the title element rather than a per-panel CSS
 selector, so the character lives beside the title it labels and a new panel
 needs no new rule. `#pinPreview` is a `.module` nested *inside* `#mapModule`
