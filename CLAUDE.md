@@ -211,6 +211,21 @@ no request. Signing out *removes* the inline property rather than writing the
 default back, so the `:root` value is what takes over again; a profile with no
 colour set is treated the same way.
 
+**The hue is cached in `localStorage` and restored by an inline script in
+`<head>`**, because resolving it properly costs two round trips — `/auth/me`,
+then the profile — and a reload would otherwise flash the default blue for
+that whole time. The restore has to be in `<head>`: `app.js` and `auth.js` sit
+at the end of `<body>`, by which point the page can already have painted. The
+async path still runs afterwards and corrects the hue if the profile changed.
+
+Two things there are load-bearing. The value is parsed and range-checked
+before being written into a CSS property, and the whole thing is wrapped
+because `localStorage` throws outright where storage is disabled. And
+`applyAccountTheme` **must not clear the theme until sign-in has settled** —
+`renderAccount` runs once at startup with no account yet, and clearing there
+would throw away the restored hue and flash the default, which is the exact
+thing the restore exists to prevent. That's what `authSettled` guards.
+
 **Buttons carry a hard offset edge plus a soft drop:**
 `box-shadow: 0 2px 0 0 <border colour>, 0 5px 2.5px 0 rgba(0,0,0,.15)`, and
 `:active` translates down 2px while flattening the offset. That's the

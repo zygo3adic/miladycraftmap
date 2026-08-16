@@ -1255,19 +1255,36 @@ function renderAccount() {
 
    Reuses the hover card's profile cache, so it costs no request at all if
    you've already hovered your own name, and none on any later sign-in. */
+// Same key the pre-paint restore in index.html reads. They have to agree.
+const THEME_HUE_KEY = "remiliaThemeH";
+
+// Whether sign-in has resolved yet — see the guard in applyAccountTheme.
+let authSettled = false;
+
 async function applyAccountTheme() {
   const handle = Auth.account?.handle;
   const profile = handle ? await fetchProfile(handle) : null;
   const hue = profile?.color;
 
+  if (Number.isFinite(hue)) {
+    document.documentElement.style.setProperty("--theme-h", hue);
+    // Cached so the next load can paint in this colour immediately, rather
+    // than after /auth/me and the profile have both come back.
+    localStorage.setItem(THEME_HUE_KEY, hue);
+    return;
+  }
+
+  /* Nothing to apply — but don't undo the pre-paint restore until sign-in has
+     actually settled. renderAccount runs once at startup with no account yet,
+     and clearing here would throw away the cached hue and flash the default
+     blue: precisely what the restore exists to prevent. */
+  if (!authSettled) return;
+
   /* Removing the inline property falls back to the :root declaration rather
      than to nothing, so signing out restores the site's own hue — and a
      profile with no colour set never leaves the page unstyled. */
-  if (Number.isFinite(hue)) {
-    document.documentElement.style.setProperty("--theme-h", hue);
-  } else {
-    document.documentElement.style.removeProperty("--theme-h");
-  }
+  document.documentElement.style.removeProperty("--theme-h");
+  localStorage.removeItem(THEME_HUE_KEY);
 }
 
 /* Names whoever the credit will actually go to, so what the form says before
@@ -1697,6 +1714,10 @@ attachProfileCard(accountLink, () => Auth.account?.handle);
    — and its `liked` flags would all come back false. So it runs a second time
    once an account has actually resolved, and only then. */
 Auth.init().then(() => {
+  // From here a missing account genuinely means signed out, rather than
+  // "hasn't finished checking" — which is what lets the theme be cleared.
+  authSettled = true;
+  applyAccountTheme();
   if (Auth.account) load();
 });
 

@@ -9,6 +9,31 @@
 <link rel="preload" href="/fonts/RemiliaMincho-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script src="/config.js"></script>
+<script>
+/* Restores the signed-in account's hue before the first paint.
+
+   Signing in re-themes the whole site from that one number, but discovering
+   it takes two network round trips — /auth/me to learn who you are, then the
+   profile to learn its colour — which is long enough that a reload visibly
+   flashes the default blue first. So the hue is cached whenever it resolves
+   and re-applied here, synchronously.
+
+   This has to be in <head>: the other scripts sit at the end of <body>, by
+   which point the page can already have painted. The async path still runs
+   and corrects this if the profile's colour has changed since.
+
+   Parsed and range-checked because it goes straight into a CSS property, and
+   wrapped because localStorage throws outright when storage is disabled.
+   The key is repeated in app.js — they have to agree. */
+(() => {
+  try {
+    const hue = Number(localStorage.getItem("remiliaThemeH"));
+    if (Number.isFinite(hue) && hue >= 0 && hue <= 360) {
+      document.documentElement.style.setProperty("--theme-h", hue);
+    }
+  } catch {}
+})();
+</script>
 </head>
 <body>
 
