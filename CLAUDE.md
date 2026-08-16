@@ -218,9 +218,16 @@ that whole time. The restore has to be in `<head>`: `app.js` and `auth.js` sit
 at the end of `<body>`, by which point the page can already have painted. The
 async path still runs afterwards and corrects the hue if the profile changed.
 
-Two things there are load-bearing. The value is parsed and range-checked
-before being written into a CSS property, and the whole thing is wrapped
-because `localStorage` throws outright where storage is disabled. And
+Three things there are load-bearing. **The empty check must come first and
+test the raw string, not the parsed number**: `Number(null)` is `0`, and `0`
+is a real hue — red — that passes every numeric test, so reading a missing key
+straight through `Number()` painted the entire site red on every signed-out
+load until the async path cleared it. `Number("")` is `0` as well, which is
+why the guard is `if (!raw) return` rather than a check on the number. A
+stored `"0"` still works, being truthy as a string, so a genuinely red profile
+isn't broken by the fix. The value is then range-checked before going into a
+CSS property, and the whole thing is wrapped because `localStorage` throws
+outright where storage is disabled. And
 `applyAccountTheme` **must not clear the theme until sign-in has settled** —
 `renderAccount` runs once at startup with no account yet, and clearing there
 would throw away the restored hue and flash the default, which is the exact

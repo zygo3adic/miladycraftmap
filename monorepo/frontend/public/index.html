@@ -27,7 +27,15 @@
    The key is repeated in app.js — they have to agree. */
 (() => {
   try {
-    const hue = Number(localStorage.getItem("remiliaThemeH"));
+    /* The empty check has to come first and be on the *string*. `Number(null)`
+       is 0, and 0 is a real hue — red — that passes every numeric test below,
+       so reading a missing key straight through Number() painted the whole
+       site red until the async path cleared it. `Number("")` is 0 too, hence
+       testing the raw value rather than the parsed one. "0" is truthy as a
+       string, so a genuine red profile still gets through. */
+    const raw = localStorage.getItem("remiliaThemeH");
+    if (!raw) return;
+    const hue = Number(raw);
     if (Number.isFinite(hue) && hue >= 0 && hue <= 360) {
       document.documentElement.style.setProperty("--theme-h", hue);
     }
