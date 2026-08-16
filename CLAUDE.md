@@ -202,6 +202,15 @@ surface, border and text colour through the reference site's own formulas —
 the site means changing that one number, so don't reintroduce hardcoded hexes
 for anything derivable from it.
 
+**Signing in re-themes the whole site to the account's own hue.** RemiliaNET
+profiles carry a `color`, which is a hue, so `applyAccountTheme` in `app.js`
+sets `--theme-h` inline on `<html>` and every surface, border, pin and text
+tone follows — that being the entire point of generating the palette from one
+number. It reads through the hover card's profile cache, so it usually costs
+no request. Signing out *removes* the inline property rather than writing the
+default back, so the `:root` value is what takes over again; a profile with no
+colour set is treated the same way.
+
 **Buttons carry a hard offset edge plus a soft drop:**
 `box-shadow: 0 2px 0 0 <border colour>, 0 5px 2.5px 0 rgba(0,0,0,.15)`, and
 `:active` translates down 2px while flattening the offset. That's the

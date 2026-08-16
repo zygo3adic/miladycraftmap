@@ -1245,6 +1245,29 @@ function renderAccount() {
   // Signing in or out changes whether the open screenshot can be liked, and
   // whether it counts as liked at all.
   if (openShot) renderLike(openShot);
+  applyAccountTheme();
+}
+
+/* The whole palette is generated from one number, so signing in can simply
+   hand that number to the account's own hue and every surface, border, pin
+   and text tone follows — no second theme, no overrides, the same `--theme-h`
+   the design was always built around.
+
+   Reuses the hover card's profile cache, so it costs no request at all if
+   you've already hovered your own name, and none on any later sign-in. */
+async function applyAccountTheme() {
+  const handle = Auth.account?.handle;
+  const profile = handle ? await fetchProfile(handle) : null;
+  const hue = profile?.color;
+
+  /* Removing the inline property falls back to the :root declaration rather
+     than to nothing, so signing out restores the site's own hue — and a
+     profile with no colour set never leaves the page unstyled. */
+  if (Number.isFinite(hue)) {
+    document.documentElement.style.setProperty("--theme-h", hue);
+  } else {
+    document.documentElement.style.removeProperty("--theme-h");
+  }
 }
 
 /* Names whoever the credit will actually go to, so what the form says before

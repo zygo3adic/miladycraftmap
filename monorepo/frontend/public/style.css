@@ -450,7 +450,7 @@ img.is-loading {
   font-size: 14px;
   line-height: 1;
   font-weight: 400;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.06em;
   color: var(--text);
 }
 .module-title::before {
@@ -470,10 +470,14 @@ img.is-loading {
    Those are local faces, so the site still makes no external font request.
    They also need real size: a 10px diamond reads fine, two 10px characters
    would not. */
+/* Same size as the title it precedes, so the pair reads as one line of text
+   in two colours rather than as a bullet and a heading. The marker carries no
+   extra tracking — CJK is already full-width and letter-spacing on top of
+   that opens a visible gap between the two characters. */
 .module-title[data-mark]::before {
   content: attr(data-mark);
-  font-size: 13px;
-  letter-spacing: 0.02em;
+  font-size: 14px;
+  letter-spacing: 0;
 }
 
 #mapModule > .module-body {
