@@ -790,7 +790,10 @@ button.close:active { transform: none; box-shadow: none; }
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  line-height: 1.6;
+  font-size: 19px;
+  /* Tighter than body text on purpose: at 1.6 a 19px line is taller than the
+     28px buttons beside it and would set the row's height on its own. */
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
