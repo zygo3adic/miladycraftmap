@@ -324,6 +324,209 @@ app.get("/thumbs/:name", async (req, res) => {
   }
 });
 
+/* ---- ComputerCraft renderings ------------------------------------------
+   The in-game map (frontend/public/cc/map.lua) draws on a CC:Tweaked
+   monitor, which is a grid of characters rather than pixels. Each cell
+   carries 2x3 subpixels through the block glyphs at codepoints 128-159,
+   but only two colours across all six, so encoding is per-cell: pick the
+   best two palette entries for those six subpixels and the bit pattern
+   that separates them.
+
+   Same trick as make-ccmap.py in the repo, which does this offline for
+   the terrain. Screenshots cannot be precomputed that way — they arrive
+   on the volume at runtime — so they are generated on first request and
+   cached beside the original, exactly like the thumbnails.
+
+   Unlike the terrain, each screenshot gets its own 16 colours: the map
+   palette is fitted to terrain and would render a sunset as mud. The
+   viewer swaps the monitor palette while an image is open and swaps it
+   back on the way out, which costs nothing because the two are never on
+   screen together. */
+
+const CC_MAX_COLS = 164;   // an 8x6 advanced monitor at text scale 0.5
+const CC_MAX_ROWS = 81;
+const CC_HEX = "0123456789abcdef";
+
+const ccInFlight = new Map();
+
+function ccPathFor(name, cols, rows) {
+  return path.join(UPLOAD_DIR,
+    `${name.replace(/\.[^.]+$/, "")}-cc-${cols}x${rows}.cct`);
+}
+
+/* Median cut. Repeatedly split the box of colours along its longest axis
+   at the median, which keeps entries where the image actually varies
+   rather than spending one on a colour that covers four pixels. */
+function medianCut(pixels, depth) {
+  if (depth === 0 || pixels.length === 0) {
+    if (pixels.length === 0) return [[0, 0, 0]];
+    const sum = [0, 0, 0];
+    for (const p of pixels) { sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2]; }
+    return [sum.map((v) => Math.round(v / pixels.length))];
+  }
+
+  let axis = 0, widest = -1;
+  for (let c = 0; c < 3; c++) {
+    let lo = 255, hi = 0;
+    for (const p of pixels) { if (p[c] < lo) lo = p[c]; if (p[c] > hi) hi = p[c]; }
+    if (hi - lo > widest) { widest = hi - lo; axis = c; }
+  }
+  if (widest === 0) return medianCut(pixels, 0);
+
+  pixels.sort((a, b) => a[axis] - b[axis]);
+  const mid = pixels.length >> 1;
+  return [
+    ...medianCut(pixels.slice(0, mid), depth - 1),
+    ...medianCut(pixels.slice(mid), depth - 1),
+  ];
+}
+
+function buildCcPalette(data, width, height) {
+  // Sampling caps the cost on a 2560-wide upload; the palette barely
+  // moves between using every pixel and every eighth one.
+  const step = Math.max(1, Math.floor((width * height) / 20000));
+  const sample = [];
+  for (let i = 0; i < width * height; i += step) {
+    sample.push([data[i * 3], data[i * 3 + 1], data[i * 3 + 2]]);
+  }
+  const palette = medianCut(sample, 4);          // 2^4 = 16
+  while (palette.length < 16) palette.push([0, 0, 0]);
+  return palette.slice(0, 16);
+}
+
+function encodeCc(data, width, height, palette) {
+  const cols = Math.floor(width / 2);
+  const rows = Math.floor(height / 3);
+
+  const nearest = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) {
+    const r = data[i * 3], g = data[i * 3 + 1], b = data[i * 3 + 2];
+    let best = 0, bestD = Infinity;
+    for (let k = 0; k < 16; k++) {
+      const dr = r - palette[k][0], dg = g - palette[k][1], db = b - palette[k][2];
+      const d = dr * dr + dg * dg + db * db;
+      if (d < bestD) { bestD = d; best = k; }
+    }
+    nearest[i] = best;
+  }
+
+  const out = [];
+  const counts = new Uint16Array(16);
+  // Bit order matches the font: top-left, top-right, mid-left, mid-right,
+  // bottom-left, bottom-right. The sixth has no bit of its own — it is
+  // expressed by drawing the inverse glyph with the two colours swapped.
+  const offsets = [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]];
+
+  for (let cy = 0; cy < rows; cy++) {
+    let text = "", fg = "", bg = "";
+    for (let cx = 0; cx < cols; cx++) {
+      const cell = new Uint8Array(6);
+      for (let i = 0; i < 6; i++) {
+        const px = cx * 2 + offsets[i][0];
+        const py = cy * 3 + offsets[i][1];
+        cell[i] = nearest[py * width + px];
+      }
+
+      counts.fill(0);
+      for (const idx of cell) counts[idx]++;
+      let first = 0;
+      for (let k = 1; k < 16; k++) if (counts[k] > counts[first]) first = k;
+      let second = -1;
+      for (let k = 0; k < 16; k++) {
+        if (k === first || counts[k] === 0) continue;
+        if (second === -1 || counts[k] > counts[second]) second = k;
+      }
+      if (second === -1) second = first;
+
+      let bits = 0;
+      for (let i = 0; i < 6; i++) {
+        const p = palette[cell[i]];
+        const d1 = (p[0] - palette[first][0]) ** 2 + (p[1] - palette[first][1]) ** 2
+                 + (p[2] - palette[first][2]) ** 2;
+        const d2 = (p[0] - palette[second][0]) ** 2 + (p[1] - palette[second][1]) ** 2
+                 + (p[2] - palette[second][2]) ** 2;
+        if (d1 <= d2) bits |= 1 << i;
+      }
+
+      let ch, f, b;
+      if (bits & 0b100000) {
+        ch = 128 + (~bits & 0b011111); f = second; b = first;
+      } else {
+        ch = 128 + (bits & 0b011111); f = first; b = second;
+      }
+      text += String.fromCharCode(ch);
+      fg += CC_HEX[f];
+      bg += CC_HEX[b];
+    }
+    out.push(text, fg, bg);
+  }
+
+  return { cols, rows, lines: out };
+}
+
+async function buildCc(name, cols, rows) {
+  const target = ccPathFor(name, cols, rows);
+
+  // `fit: inside` preserves the aspect ratio; flooring to whole cells in
+  // encodeCc is why the result can come back a row or column short.
+  const { data, info } = await sharp(path.join(UPLOAD_DIR, name))
+    .flatten({ background: "#000000" })
+    .resize({ width: cols * 2, height: rows * 3, fit: "inside" })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const palette = buildCcPalette(data, info.width, info.height);
+  const enc = encodeCc(data, info.width, info.height, palette);
+
+  const header = `CCI1 ${enc.cols} ${enc.rows}`;
+  const paletteLine = palette
+    .map(([r, g, b]) => `#${[r, g, b].map((v) =>
+      Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("")}`)
+    .join(" ");
+
+  // latin1 so the 128-159 glyph codepoints are written as single bytes.
+  // CC:Tweaked handles are byte-exact, so they arrive intact.
+  const body = [header, paletteLine, ...enc.lines].join("\n") + "\n";
+  await fs.promises.writeFile(target, Buffer.from(body, "latin1"));
+  return target;
+}
+
+app.get("/cct/:name", async (req, res) => {
+  const { name } = req.params;
+  if (!STORED_NAME.test(name)) return res.status(400).end();
+  if (!fs.existsSync(path.join(UPLOAD_DIR, name))) return res.status(404).end();
+
+  const clamp = (value, lo, hi, dflt) => {
+    const n = Number.parseInt(value, 10);
+    return Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
+  };
+  const cols = clamp(req.query.cols, 16, CC_MAX_COLS, CC_MAX_COLS);
+  const rows = clamp(req.query.rows, 8, CC_MAX_ROWS, CC_MAX_ROWS);
+
+  res.set("Cache-Control", "public, max-age=31536000, immutable");
+  res.set("X-Content-Type-Options", "nosniff");
+  res.type("application/octet-stream");
+
+  const target = ccPathFor(name, cols, rows);
+  if (fs.existsSync(target)) return res.sendFile(target);
+
+  const key = `${name}:${cols}x${rows}`;
+  try {
+    let pending = ccInFlight.get(key);
+    if (!pending) {
+      pending = buildCc(name, cols, rows).finally(() => ccInFlight.delete(key));
+      ccInFlight.set(key, pending);
+    }
+    res.sendFile(await pending);
+  } catch (err) {
+    // No fallback worth serving: the raw image is of no use to a computer
+    // that cannot decode one.
+    console.error(`Could not encode ${name} for ComputerCraft:`, err);
+    res.status(500).end();
+  }
+});
+
 app.get("/health", (req, res) => res.json({ ok: true }));
 
 /* Who the caller's token says they are. The page can't ask RemiliaNET this

@@ -16,9 +16,11 @@
   so getPlayerPos returns coordinates and dimension for everyone on the
   server -- the one thing the website cannot show.
 
-  Touch the map to recentre, or touch a pin to select it. The buttons in
-  the status bar zoom. Arrow keys and +/- work too if you are sat at the
-  computer rather than the monitor.
+  Touch the map to recentre, or touch a pin to open its screenshot on the
+  monitor -- the backend re-encodes uploads into the same blit format at
+  GET /cct/:name. Touch again to go back. The buttons in the status bar
+  zoom. Arrow keys and +/- work too if you are sat at the computer rather
+  than the monitor.
 ]]
 
 local CONFIG = {
@@ -139,13 +141,34 @@ end
 local TEXT   = HEX:sub(TEXT_INDEX + 1, TEXT_INDEX + 1)
 local TEXT_C = 2 ^ TEXT_INDEX
 
-for i, hexColour in ipairs(manifest.palette) do
-  local r, g, b = hexColour:match("^#(%x%x)(%x%x)(%x%x)$")
-  if r then
-    mon.setPaletteColour(2 ^ (i - 1),
-      tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255)
+local function applyPalette(list)
+  for i, hexColour in ipairs(list) do
+    local r, g, b = hexColour:match("^#(%x%x)(%x%x)(%x%x)$")
+    if r and i <= 16 then
+      mon.setPaletteColour(2 ^ (i - 1),
+        tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255)
+    end
   end
 end
+
+-- A screenshot brings its own sixteen colours, so its chrome and text have
+-- to be found in that palette rather than the map's. Darkest and brightest
+-- is a crude pair but it is the only one guaranteed to contrast.
+local function paletteExtremes(list)
+  local darkIdx, brightIdx, lo, hi = 0, 0, math.huge, -1
+  for i = 1, math.min(16, #list) do
+    local r, g, b = list[i]:match("^#(%x%x)(%x%x)(%x%x)$")
+    if r then
+      local lum = 0.2126 * tonumber(r, 16) + 0.7152 * tonumber(g, 16)
+                + 0.0722 * tonumber(b, 16)
+      if lum < lo then lo, darkIdx = lum, i - 1 end
+      if lum > hi then hi, brightIdx = lum, i - 1 end
+    end
+  end
+  return darkIdx, brightIdx
+end
+
+applyPalette(manifest.palette)
 
 --------------------------------------------------------------------------
 -- tile cache
@@ -316,6 +339,7 @@ local function refreshPins()
     if (s.dimension or "overworld") == "overworld" and s.x and s.z then
       out[#out + 1] = {
         id = s.id,
+        filename = s.filename,
         x = math.floor(tonumber(s.x) or 0),
         z = math.floor(tonumber(s.z) or 0),
         caption = (s.caption ~= nil and s.caption ~= "") and tostring(s.caption)
@@ -432,6 +456,82 @@ local function label(row, col, text, fgHex, bgHex)
   row[3] = splice(row[3], col, string.rep(bgHex, #text))
 end
 
+--------------------------------------------------------------------------
+-- screenshot viewer
+--
+-- The backend re-encodes an upload into the same blit format the terrain
+-- uses (GET /cct/:name), generated on first request and cached on the
+-- volume. It carries its own sixteen colours, because a palette fitted to
+-- terrain renders a sunset as mud -- so opening one swaps the monitor
+-- palette and closing it swaps back. The two are never on screen at once,
+-- so nothing is given up by doing that.
+--------------------------------------------------------------------------
+
+local viewing = nil
+
+local function parseImage(body)
+  local lines = {}
+  for line in body:gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+
+  local w, h = (lines[1] or ""):match("^CCI1 (%d+) (%d+)$")
+  if not w then return nil end
+  w, h = tonumber(w), tonumber(h)
+
+  local palette = {}
+  for hexColour in (lines[2] or ""):gmatch("#%x%x%x%x%x%x") do
+    palette[#palette + 1] = hexColour
+  end
+  if #palette < 16 then return nil end
+
+  local img = { cols = w, rows = h, palette = palette, text = {}, fg = {}, bg = {} }
+  for r = 1, h do
+    local base = 2 + (r - 1) * 3
+    img.text[r], img.fg[r], img.bg[r] = lines[base + 1], lines[base + 2], lines[base + 3]
+    if not img.bg[r] then return nil end
+  end
+  return img
+end
+
+local function drawImage()
+  local img = viewing
+  local darkIdx, brightIdx = paletteExtremes(img.palette)
+  local darkC, brightC = 2 ^ darkIdx, 2 ^ brightIdx
+
+  applyPalette(img.palette)
+
+  mon.setBackgroundColour(darkC)
+  for r = 1, rows do
+    mon.setCursorPos(1, r)
+    mon.write(string.rep(" ", cols))
+  end
+
+  -- Centred, since the aspect ratio almost never matches the monitor.
+  local ox = math.max(0, math.floor((cols - img.cols) / 2))
+  local oy = math.max(0, math.floor((mapRows - img.rows) / 2))
+  for r = 1, math.min(img.rows, mapRows) do
+    mon.setCursorPos(ox + 1, oy + r)
+    mon.blit(img.text[r], img.fg[r], img.bg[r])
+  end
+
+  local shot = img.shot
+  mon.setBackgroundColour(darkC)
+  mon.setTextColour(brightC)
+  mon.setCursorPos(1, mapRows + 1)
+  mon.write((("%s  (%d, %d)  by %s  %d likes"):format(
+    shot.caption, shot.x, shot.z, shot.who, shot.likes)):sub(1, cols))
+  mon.setCursorPos(1, mapRows + 2)
+  mon.write(("touch anywhere to go back"):sub(1, cols))
+end
+
+local function closeShot()
+  viewing = nil
+  applyPalette(manifest.palette)
+end
+
+--------------------------------------------------------------------------
+-- drawing
+--------------------------------------------------------------------------
+
 local buttons = {}
 
 local function drawBar()
@@ -518,6 +618,48 @@ local function draw(recompose)
   drawBar()
 end
 
+-- Asks for exactly the character grid this monitor has, so the backend
+-- resizes once per monitor size and caches that. A first open pays for the
+-- encode (~100 ms of it, plus the download); every open after is a file
+-- read on the volume.
+local function openShot(pin)
+  if not pin.filename then
+    selected = pin
+    draw(false)
+    return
+  end
+
+  mon.setBackgroundColour(CHROME_C)
+  mon.setTextColour(TEXT_C)
+  mon.setCursorPos(1, mapRows + 2)
+  mon.write((("loading %s ..."):format(pin.caption)):sub(1, cols)
+            .. string.rep(" ", math.max(0, cols - #pin.caption - 12)))
+
+  local url = ("%s/cct/%s?cols=%d&rows=%d")
+    :format(CONFIG.api, pin.filename, cols, mapRows)
+  local res = http.get({ url = url, timeout = 30 })
+
+  local img
+  if res then
+    local body = res.readAll()
+    res.close()
+    img = parseImage(body)
+  end
+
+  if not img then
+    selected = pin
+    draw(false)
+    mon.setCursorPos(1, mapRows + 2)
+    mon.write(("could not load that screenshot"):sub(1, cols)
+              .. string.rep(" ", math.max(0, cols - 30)))
+    return
+  end
+
+  img.shot = pin
+  viewing = img
+  drawImage()
+end
+
 --------------------------------------------------------------------------
 -- input
 --------------------------------------------------------------------------
@@ -553,7 +695,8 @@ local function touch(col, row)
   local hit = pinAt(col, row)
   if hit then
     selected = hit
-    return false          -- selection only changes the status bar
+    openShot(hit)
+    return false          -- openShot has already repainted
   end
 
   selected = nil
@@ -588,18 +731,28 @@ local ok, err = pcall(function()
     local name = ev[1]
 
     if name == "monitor_touch" then
-      local moved = touch(ev[3], ev[4])
-      draw(moved)
+      if viewing then
+        closeShot()
+        draw(false)
+      else
+        local moved = touch(ev[3], ev[4])
+        if not viewing then draw(moved) end
+      end
 
     elseif name == "timer" and ev[2] == playerTimer then
       refreshPlayers()
-      draw(false)
+      if not viewing then draw(false) end
       playerTimer = os.startTimer(CONFIG.playerRefresh)
 
     elseif name == "timer" and ev[2] == pinTimer then
       refreshPins()
-      draw(false)
+      if not viewing then draw(false) end
       pinTimer = os.startTimer(CONFIG.pinRefresh)
+
+    elseif name == "key" and viewing then
+      if ev[2] == keys.q then error("quit", 0) end
+      closeShot()
+      draw(false)
 
     elseif name == "key" then
       local key, moved = ev[2], false
@@ -617,6 +770,9 @@ local ok, err = pcall(function()
     elseif name == "monitor_resize" then
       cols, rows = mon.getSize()
       mapRows = rows - BAR
+      -- The open encoding was cut for the old grid, so drop it rather
+      -- than blit rows that no longer fit.
+      if viewing then closeShot() end
       clampView()
       draw(true)
     end
