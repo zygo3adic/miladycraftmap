@@ -1,0 +1,1597 @@
+{
+ "adorn:warped_step": [
+  43,
+  105,
+  99
+ ],
+ "ae2:dense_energy_cell": [
+  126,
+  117,
+  145
+ ],
+ "ae2:quantum_ring": [
+  100,
+  105,
+  120
+ ],
+ "ae2:sky_stone_block": [
+  29,
+  31,
+  31
+ ],
+ "ae2:smooth_sky_stone_block": [
+  35,
+  36,
+  35
+ ],
+ "ae2:wireless_access_point": [
+  161,
+  156,
+  172
+ ],
+ "cataclysm:azure_seastone_bricks": [
+  191,
+  210,
+  208
+ ],
+ "cataclysm:azure_seastone_pillar": [
+  184,
+  205,
+  204
+ ],
+ "cataclysm:blackstone_pillar": [
+  53,
+  47,
+  56
+ ],
+ "cataclysm:boss_respawner": [
+  36,
+  46,
+  63
+ ],
+ "cataclysm:obsidian_brick_slab": [
+  28,
+  19,
+  47
+ ],
+ "cataclysm:obsidian_bricks": [
+  28,
+  19,
+  47
+ ],
+ "cataclysm:stone_tile_slab": [
+  118,
+  117,
+  118
+ ],
+ "chipped:angry_cobblestone": [
+  124,
+  124,
+  124
+ ],
+ "chipped:cut_quartz_block_column": [
+  227,
+  222,
+  211
+ ],
+ "chipped:etched_blackstone_bricks": [
+  51,
+  46,
+  54
+ ],
+ "chipped:fancy_white_stained_glass": [
+  139,
+  137,
+  137
+ ],
+ "chipped:hived_glowstone": [
+  234,
+  195,
+  123
+ ],
+ "chipped:overlapping_blackstone_tiles": [
+  49,
+  44,
+  51
+ ],
+ "chipped:pillar_stone_bricks": [
+  122,
+  121,
+  122
+ ],
+ "chipped:prismal_blackstone_remnants": [
+  49,
+  44,
+  51
+ ],
+ "chipped:reinforced_acacia_log": [
+  159,
+  90,
+  53
+ ],
+ "chipped:small_black_stained_glass": [
+  73,
+  72,
+  73
+ ],
+ "chipped:tiled_stone_column": [
+  124,
+  122,
+  124
+ ],
+ "cookingforblockheads:sink": [
+  152,
+  94,
+  68
+ ],
+ "industrialforegoing:conveyor": [
+  61,
+  61,
+  61
+ ],
+ "industrialforegoing:laser_drill": [
+  179,
+  189,
+  198
+ ],
+ "irons_spellbooks:armor_pile": [
+  67,
+  61,
+  64
+ ],
+ "irons_spellbooks:book_stack": [
+  229,
+  217,
+  173
+ ],
+ "irons_spellbooks:brazier": [
+  79,
+  75,
+  68
+ ],
+ "irons_spellbooks:portal_frame": [
+  100,
+  139,
+  154
+ ],
+ "lootr:lootr_barrel": [
+  113,
+  84,
+  28
+ ],
+ "lootr:lootr_chest": [
+  162,
+  131,
+  79
+ ],
+ "mekanism:block_fluorite": [
+  223,
+  238,
+  239
+ ],
+ "mekanism:cardboard_box": [
+  186,
+  143,
+  98
+ ],
+ "mekanism:dimensional_stabilizer": [
+  84,
+  84,
+  84
+ ],
+ "mekanism:electrolytic_separator": [
+  95,
+  95,
+  95
+ ],
+ "mekanism:quantum_entangloporter": [
+  120,
+  121,
+  121
+ ],
+ "mekanism:ultimate_mechanical_pipe": [
+  136,
+  108,
+  136
+ ],
+ "mekanism:ultimate_universal_cable": [
+  88,
+  76,
+  88
+ ],
+ "minecraft:acacia_door": [
+  168,
+  95,
+  61
+ ],
+ "minecraft:acacia_slab": [
+  168,
+  90,
+  50
+ ],
+ "minecraft:acacia_trapdoor": [
+  157,
+  87,
+  51
+ ],
+ "minecraft:amethyst_block": [
+  134,
+  98,
+  191
+ ],
+ "minecraft:ancient_debris": [
+  95,
+  66,
+  58
+ ],
+ "minecraft:andesite": [
+  136,
+  136,
+  137
+ ],
+ "minecraft:barrel": [
+  135,
+  101,
+  58
+ ],
+ "minecraft:basalt": [
+  81,
+  81,
+  86
+ ],
+ "minecraft:bedrock": [
+  85,
+  85,
+  85
+ ],
+ "minecraft:birch_planks": [
+  192,
+  175,
+  121
+ ],
+ "minecraft:black_banner": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:black_candle": [
+  38,
+  37,
+  58
+ ],
+ "minecraft:black_carpet": [
+  21,
+  21,
+  26
+ ],
+ "minecraft:black_concrete": [
+  8,
+  10,
+  15
+ ],
+ "minecraft:black_concrete_powder": [
+  25,
+  27,
+  32
+ ],
+ "minecraft:black_glazed_terracotta": [
+  68,
+  30,
+  32
+ ],
+ "minecraft:black_stained_glass": [
+  25,
+  25,
+  25
+ ],
+ "minecraft:black_wall_banner": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:black_wool": [
+  21,
+  21,
+  26
+ ],
+ "minecraft:blackstone": [
+  42,
+  36,
+  42
+ ],
+ "minecraft:blackstone_slab": [
+  42,
+  36,
+  42
+ ],
+ "minecraft:blackstone_stairs": [
+  42,
+  36,
+  42
+ ],
+ "minecraft:blackstone_wall": [
+  42,
+  36,
+  41
+ ],
+ "minecraft:blue_stained_glass": [
+  51,
+  76,
+  178
+ ],
+ "minecraft:blue_terracotta": [
+  74,
+  60,
+  91
+ ],
+ "minecraft:blue_wool": [
+  53,
+  57,
+  157
+ ],
+ "minecraft:bone_block": [
+  210,
+  206,
+  179
+ ],
+ "minecraft:brown_mushroom": [
+  154,
+  117,
+  92
+ ],
+ "minecraft:brown_terracotta": [
+  77,
+  51,
+  36
+ ],
+ "minecraft:brown_wool": [
+  114,
+  72,
+  41
+ ],
+ "minecraft:calcite": [
+  223,
+  224,
+  221
+ ],
+ "minecraft:campfire": [
+  79,
+  75,
+  68
+ ],
+ "minecraft:candle": [
+  232,
+  201,
+  153
+ ],
+ "minecraft:cauldron": [
+  74,
+  73,
+  74
+ ],
+ "minecraft:cherry_log": [
+  55,
+  33,
+  44
+ ],
+ "minecraft:cherry_wood": [
+  55,
+  33,
+  44
+ ],
+ "minecraft:chest": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:chipped_anvil": [
+  73,
+  73,
+  73
+ ],
+ "minecraft:chiseled_nether_bricks": [
+  47,
+  24,
+  28
+ ],
+ "minecraft:chiseled_polished_blackstone": [
+  54,
+  49,
+  57
+ ],
+ "minecraft:chiseled_quartz_block": [
+  232,
+  227,
+  217
+ ],
+ "minecraft:chiseled_red_sandstone": [
+  181,
+  98,
+  31
+ ],
+ "minecraft:coal_block": [
+  16,
+  16,
+  16
+ ],
+ "minecraft:coal_ore": [
+  106,
+  106,
+  105
+ ],
+ "minecraft:coarse_dirt": [
+  119,
+  86,
+  59
+ ],
+ "minecraft:cobbled_deepslate": [
+  77,
+  77,
+  81
+ ],
+ "minecraft:cobbled_deepslate_slab": [
+  77,
+  77,
+  81
+ ],
+ "minecraft:cobbled_deepslate_stairs": [
+  77,
+  77,
+  81
+ ],
+ "minecraft:cobblestone": [
+  128,
+  127,
+  128
+ ],
+ "minecraft:cobblestone_slab": [
+  128,
+  127,
+  128
+ ],
+ "minecraft:cobblestone_stairs": [
+  128,
+  127,
+  128
+ ],
+ "minecraft:cobblestone_wall": [
+  128,
+  127,
+  128
+ ],
+ "minecraft:cobweb": [
+  229,
+  233,
+  234
+ ],
+ "minecraft:copper_ore": [
+  125,
+  126,
+  120
+ ],
+ "minecraft:cracked_deepslate_bricks": [
+  65,
+  65,
+  65
+ ],
+ "minecraft:cracked_deepslate_tiles": [
+  53,
+  53,
+  53
+ ],
+ "minecraft:cracked_nether_bricks": [
+  40,
+  20,
+  24
+ ],
+ "minecraft:cracked_polished_blackstone_bricks": [
+  44,
+  38,
+  44
+ ],
+ "minecraft:cracked_stone_bricks": [
+  118,
+  118,
+  118
+ ],
+ "minecraft:crafting_table": [
+  120,
+  73,
+  42
+ ],
+ "minecraft:crimson_door": [
+  114,
+  55,
+  79
+ ],
+ "minecraft:crimson_fence": [
+  101,
+  49,
+  71
+ ],
+ "minecraft:crimson_fence_gate": [
+  101,
+  49,
+  71
+ ],
+ "minecraft:crimson_hyphae": [
+  93,
+  26,
+  30
+ ],
+ "minecraft:crimson_nylium": [
+  131,
+  31,
+  31
+ ],
+ "minecraft:crimson_planks": [
+  101,
+  49,
+  71
+ ],
+ "minecraft:crimson_slab": [
+  101,
+  49,
+  71
+ ],
+ "minecraft:crimson_stairs": [
+  101,
+  49,
+  71
+ ],
+ "minecraft:crimson_stem": [
+  113,
+  50,
+  70
+ ],
+ "minecraft:crimson_trapdoor": [
+  104,
+  51,
+  72
+ ],
+ "minecraft:crying_obsidian": [
+  33,
+  10,
+  60
+ ],
+ "minecraft:cut_red_sandstone": [
+  181,
+  98,
+  31
+ ],
+ "minecraft:cut_sandstone_slab": [
+  224,
+  214,
+  170
+ ],
+ "minecraft:cyan_stained_glass": [
+  76,
+  127,
+  153
+ ],
+ "minecraft:cyan_terracotta": [
+  87,
+  91,
+  91
+ ],
+ "minecraft:cyan_wall_banner": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:cyan_wool": [
+  21,
+  138,
+  145
+ ],
+ "minecraft:dark_oak_fence": [
+  67,
+  43,
+  20
+ ],
+ "minecraft:dark_oak_planks": [
+  67,
+  43,
+  20
+ ],
+ "minecraft:dark_oak_slab": [
+  67,
+  43,
+  20
+ ],
+ "minecraft:dark_oak_stairs": [
+  67,
+  43,
+  20
+ ],
+ "minecraft:dark_oak_wood": [
+  60,
+  47,
+  26
+ ],
+ "minecraft:dark_prismarine": [
+  52,
+  92,
+  76
+ ],
+ "minecraft:dark_prismarine_slab": [
+  52,
+  92,
+  76
+ ],
+ "minecraft:dark_prismarine_stairs": [
+  52,
+  92,
+  76
+ ],
+ "minecraft:daylight_detector": [
+  131,
+  116,
+  95
+ ],
+ "minecraft:dead_bush": [
+  107,
+  79,
+  41
+ ],
+ "minecraft:deepslate": [
+  87,
+  87,
+  89
+ ],
+ "minecraft:deepslate_brick_slab": [
+  71,
+  71,
+  71
+ ],
+ "minecraft:deepslate_brick_stairs": [
+  71,
+  71,
+  71
+ ],
+ "minecraft:deepslate_brick_wall": [
+  71,
+  71,
+  71
+ ],
+ "minecraft:deepslate_bricks": [
+  71,
+  71,
+  71
+ ],
+ "minecraft:deepslate_tile_slab": [
+  55,
+  55,
+  55
+ ],
+ "minecraft:deepslate_tile_stairs": [
+  55,
+  55,
+  55
+ ],
+ "minecraft:deepslate_tiles": [
+  55,
+  55,
+  55
+ ],
+ "minecraft:diamond_block": [
+  98,
+  237,
+  228
+ ],
+ "minecraft:diamond_ore": [
+  121,
+  141,
+  141
+ ],
+ "minecraft:diorite": [
+  189,
+  188,
+  189
+ ],
+ "minecraft:diorite_wall": [
+  189,
+  188,
+  189
+ ],
+ "minecraft:dirt": [
+  134,
+  96,
+  67
+ ],
+ "minecraft:end_stone": [
+  220,
+  223,
+  158
+ ],
+ "minecraft:furnace": [
+  110,
+  110,
+  110
+ ],
+ "minecraft:gilded_blackstone": [
+  56,
+  43,
+  38
+ ],
+ "minecraft:glass": [
+  176,
+  214,
+  219
+ ],
+ "minecraft:glowstone": [
+  172,
+  131,
+  84
+ ],
+ "minecraft:gold_block": [
+  246,
+  208,
+  62
+ ],
+ "minecraft:granite": [
+  149,
+  103,
+  86
+ ],
+ "minecraft:grass_block": [
+  147,
+  147,
+  147
+ ],
+ "minecraft:gravel": [
+  132,
+  127,
+  127
+ ],
+ "minecraft:gray_concrete": [
+  55,
+  58,
+  62
+ ],
+ "minecraft:gray_stained_glass": [
+  76,
+  76,
+  76
+ ],
+ "minecraft:gray_wool": [
+  63,
+  68,
+  72
+ ],
+ "minecraft:green_stained_glass": [
+  102,
+  127,
+  51
+ ],
+ "minecraft:green_terracotta": [
+  76,
+  83,
+  42
+ ],
+ "minecraft:green_wool": [
+  85,
+  110,
+  28
+ ],
+ "minecraft:grindstone": [
+  140,
+  140,
+  140
+ ],
+ "minecraft:honeycomb_block": [
+  229,
+  148,
+  30
+ ],
+ "minecraft:hopper": [
+  76,
+  74,
+  76
+ ],
+ "minecraft:iron_block": [
+  220,
+  220,
+  220
+ ],
+ "minecraft:iron_door": [
+  194,
+  193,
+  193
+ ],
+ "minecraft:iron_ore": [
+  136,
+  129,
+  123
+ ],
+ "minecraft:jungle_planks": [
+  160,
+  115,
+  81
+ ],
+ "minecraft:jungle_sign": [
+  160,
+  115,
+  81
+ ],
+ "minecraft:jungle_wall_sign": [
+  160,
+  115,
+  81
+ ],
+ "minecraft:ladder": [
+  125,
+  97,
+  55
+ ],
+ "minecraft:lantern": [
+  107,
+  92,
+  85
+ ],
+ "minecraft:lava": [
+  217,
+  105,
+  26
+ ],
+ "minecraft:light_blue_stained_glass": [
+  102,
+  153,
+  216
+ ],
+ "minecraft:light_blue_wall_banner": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:light_blue_wool": [
+  58,
+  175,
+  217
+ ],
+ "minecraft:light_gray_terracotta": [
+  135,
+  107,
+  98
+ ],
+ "minecraft:light_gray_wool": [
+  142,
+  142,
+  135
+ ],
+ "minecraft:light_weighted_pressure_plate": [
+  246,
+  208,
+  62
+ ],
+ "minecraft:lightning_rod": [
+  197,
+  111,
+  83
+ ],
+ "minecraft:lime_terracotta": [
+  104,
+  118,
+  53
+ ],
+ "minecraft:lime_wool": [
+  112,
+  185,
+  26
+ ],
+ "minecraft:magenta_stained_glass": [
+  178,
+  76,
+  216
+ ],
+ "minecraft:magma_block": [
+  142,
+  63,
+  31
+ ],
+ "minecraft:mangrove_leaves": [
+  130,
+  129,
+  129
+ ],
+ "minecraft:mossy_cobblestone": [
+  110,
+  118,
+  95
+ ],
+ "minecraft:nether_brick_fence": [
+  44,
+  22,
+  26
+ ],
+ "minecraft:nether_brick_slab": [
+  44,
+  22,
+  26
+ ],
+ "minecraft:nether_brick_stairs": [
+  44,
+  22,
+  26
+ ],
+ "minecraft:nether_brick_wall": [
+  44,
+  22,
+  26
+ ],
+ "minecraft:nether_bricks": [
+  44,
+  22,
+  26
+ ],
+ "minecraft:nether_gold_ore": [
+  115,
+  55,
+  42
+ ],
+ "minecraft:nether_quartz_ore": [
+  118,
+  66,
+  62
+ ],
+ "minecraft:nether_wart_block": [
+  115,
+  3,
+  2
+ ],
+ "minecraft:netherrack": [
+  98,
+  38,
+  38
+ ],
+ "minecraft:oak_planks": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:oak_slab": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:oak_wall_sign": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:obsidian": [
+  15,
+  11,
+  25
+ ],
+ "minecraft:orange_banner": [
+  162,
+  131,
+  79
+ ],
+ "minecraft:orange_terracotta": [
+  162,
+  84,
+  38
+ ],
+ "minecraft:orange_wool": [
+  241,
+  118,
+  20
+ ],
+ "minecraft:pink_wool": [
+  238,
+  141,
+  172
+ ],
+ "minecraft:polished_andesite": [
+  132,
+  135,
+  134
+ ],
+ "minecraft:polished_basalt": [
+  99,
+  99,
+  101
+ ],
+ "minecraft:polished_blackstone": [
+  53,
+  49,
+  57
+ ],
+ "minecraft:polished_blackstone_brick_slab": [
+  48,
+  43,
+  50
+ ],
+ "minecraft:polished_blackstone_brick_stairs": [
+  48,
+  43,
+  50
+ ],
+ "minecraft:polished_blackstone_brick_wall": [
+  48,
+  43,
+  50
+ ],
+ "minecraft:polished_blackstone_bricks": [
+  48,
+  43,
+  50
+ ],
+ "minecraft:polished_blackstone_pressure_plate": [
+  53,
+  49,
+  57
+ ],
+ "minecraft:polished_blackstone_slab": [
+  53,
+  49,
+  57
+ ],
+ "minecraft:polished_blackstone_stairs": [
+  53,
+  49,
+  57
+ ],
+ "minecraft:polished_blackstone_wall": [
+  53,
+  49,
+  57
+ ],
+ "minecraft:polished_deepslate": [
+  72,
+  73,
+  73
+ ],
+ "minecraft:polished_deepslate_wall": [
+  72,
+  73,
+  73
+ ],
+ "minecraft:polished_diorite": [
+  193,
+  193,
+  195
+ ],
+ "minecraft:prismarine_brick_stairs": [
+  99,
+  172,
+  158
+ ],
+ "minecraft:purple_stained_glass": [
+  127,
+  63,
+  178
+ ],
+ "minecraft:purple_terracotta": [
+  118,
+  70,
+  86
+ ],
+ "minecraft:purple_wool": [
+  122,
+  42,
+  173
+ ],
+ "minecraft:purpur_block": [
+  170,
+  126,
+  170
+ ],
+ "minecraft:purpur_pillar": [
+  172,
+  128,
+  171
+ ],
+ "minecraft:purpur_slab": [
+  170,
+  126,
+  170
+ ],
+ "minecraft:purpur_stairs": [
+  170,
+  126,
+  170
+ ],
+ "minecraft:quartz_block": [
+  236,
+  230,
+  223
+ ],
+ "minecraft:quartz_bricks": [
+  235,
+  229,
+  222
+ ],
+ "minecraft:quartz_slab": [
+  236,
+  230,
+  223
+ ],
+ "minecraft:quartz_stairs": [
+  236,
+  230,
+  223
+ ],
+ "minecraft:rail": [
+  126,
+  112,
+  89
+ ],
+ "minecraft:raw_gold_block": [
+  222,
+  169,
+  47
+ ],
+ "minecraft:red_mushroom": [
+  217,
+  75,
+  68
+ ],
+ "minecraft:red_nether_brick_slab": [
+  70,
+  7,
+  9
+ ],
+ "minecraft:red_nether_brick_stairs": [
+  70,
+  7,
+  9
+ ],
+ "minecraft:red_nether_brick_wall": [
+  70,
+  7,
+  9
+ ],
+ "minecraft:red_nether_bricks": [
+  70,
+  7,
+  9
+ ],
+ "minecraft:red_sand": [
+  191,
+  103,
+  33
+ ],
+ "minecraft:red_sandstone": [
+  181,
+  98,
+  31
+ ],
+ "minecraft:red_sandstone_wall": [
+  187,
+  99,
+  29
+ ],
+ "minecraft:red_stained_glass": [
+  153,
+  51,
+  51
+ ],
+ "minecraft:red_terracotta": [
+  143,
+  61,
+  47
+ ],
+ "minecraft:red_wool": [
+  161,
+  39,
+  35
+ ],
+ "minecraft:redstone_torch": [
+  101,
+  70,
+  44
+ ],
+ "minecraft:redstone_wall_torch": [
+  101,
+  70,
+  44
+ ],
+ "minecraft:redstone_wire": [
+  240,
+  240,
+  240
+ ],
+ "minecraft:respawn_anchor": [
+  34,
+  22,
+  52
+ ],
+ "minecraft:sand": [
+  219,
+  207,
+  163
+ ],
+ "minecraft:sandstone": [
+  224,
+  214,
+  170
+ ],
+ "minecraft:sandstone_slab": [
+  224,
+  214,
+  170
+ ],
+ "minecraft:shroomlight": [
+  241,
+  147,
+  71
+ ],
+ "minecraft:skeleton_skull": [
+  81,
+  62,
+  51
+ ],
+ "minecraft:slime_block": [
+  112,
+  192,
+  92
+ ],
+ "minecraft:smoker": [
+  85,
+  84,
+  81
+ ],
+ "minecraft:smooth_basalt": [
+  73,
+  72,
+  78
+ ],
+ "minecraft:smooth_quartz": [
+  237,
+  230,
+  224
+ ],
+ "minecraft:smooth_quartz_slab": [
+  237,
+  230,
+  224
+ ],
+ "minecraft:smooth_quartz_stairs": [
+  237,
+  230,
+  224
+ ],
+ "minecraft:smooth_red_sandstone": [
+  181,
+  98,
+  31
+ ],
+ "minecraft:smooth_red_sandstone_slab": [
+  181,
+  98,
+  31
+ ],
+ "minecraft:smooth_red_sandstone_stairs": [
+  181,
+  98,
+  31
+ ],
+ "minecraft:smooth_stone": [
+  159,
+  159,
+  159
+ ],
+ "minecraft:snow": [
+  249,
+  254,
+  254
+ ],
+ "minecraft:soul_campfire": [
+  79,
+  75,
+  68
+ ],
+ "minecraft:soul_fire": [
+  56,
+  204,
+  209
+ ],
+ "minecraft:soul_lantern": [
+  71,
+  99,
+  114
+ ],
+ "minecraft:soul_sand": [
+  81,
+  62,
+  51
+ ],
+ "minecraft:soul_soil": [
+  76,
+  58,
+  47
+ ],
+ "minecraft:spawner": [
+  36,
+  46,
+  63
+ ],
+ "minecraft:spruce_leaves": [
+  126,
+  126,
+  126
+ ],
+ "minecraft:spruce_planks": [
+  115,
+  85,
+  49
+ ],
+ "minecraft:stone": [
+  126,
+  126,
+  126
+ ],
+ "minecraft:stone_brick_slab": [
+  122,
+  122,
+  122
+ ],
+ "minecraft:stone_brick_stairs": [
+  122,
+  122,
+  122
+ ],
+ "minecraft:stone_brick_wall": [
+  122,
+  122,
+  122
+ ],
+ "minecraft:stone_bricks": [
+  122,
+  122,
+  122
+ ],
+ "minecraft:stone_stairs": [
+  126,
+  126,
+  126
+ ],
+ "minecraft:stripped_crimson_stem": [
+  122,
+  56,
+  83
+ ],
+ "minecraft:stripped_warped_hyphae": [
+  58,
+  151,
+  148
+ ],
+ "minecraft:stripped_warped_stem": [
+  52,
+  129,
+  124
+ ],
+ "minecraft:terracotta": [
+  152,
+  94,
+  68
+ ],
+ "minecraft:trial_spawner": [
+  63,
+  81,
+  92
+ ],
+ "minecraft:tuff": [
+  108,
+  109,
+  103
+ ],
+ "minecraft:twisting_vines": [
+  20,
+  143,
+  124
+ ],
+ "minecraft:twisting_vines_plant": [
+  20,
+  136,
+  122
+ ],
+ "minecraft:verdant_froglight": [
+  229,
+  244,
+  228
+ ],
+ "minecraft:vine": [
+  116,
+  116,
+  116
+ ],
+ "minecraft:warped_fence": [
+  43,
+  105,
+  99
+ ],
+ "minecraft:warped_hyphae": [
+  58,
+  59,
+  78
+ ],
+ "minecraft:warped_nylium": [
+  43,
+  114,
+  101
+ ],
+ "minecraft:warped_planks": [
+  43,
+  105,
+  99
+ ],
+ "minecraft:warped_slab": [
+  43,
+  105,
+  99
+ ],
+ "minecraft:warped_stairs": [
+  43,
+  105,
+  99
+ ],
+ "minecraft:warped_stem": [
+  53,
+  110,
+  110
+ ],
+ "minecraft:warped_trapdoor": [
+  47,
+  120,
+  112
+ ],
+ "minecraft:warped_wart_block": [
+  23,
+  120,
+  121
+ ],
+ "minecraft:waxed_oxidized_cut_copper": [
+  80,
+  154,
+  126
+ ],
+ "minecraft:weeping_vines": [
+  105,
+  1,
+  0
+ ],
+ "minecraft:weeping_vines_plant": [
+  133,
+  16,
+  12
+ ],
+ "minecraft:white_stained_glass": [
+  255,
+  255,
+  255
+ ],
+ "minecraft:white_wool": [
+  234,
+  236,
+  237
+ ],
+ "minecraft:wither_rose": [
+  41,
+  45,
+  23
+ ],
+ "minecraft:wither_skeleton_skull": [
+  81,
+  62,
+  51
+ ],
+ "minecraft:yellow_concrete": [
+  241,
+  175,
+  21
+ ],
+ "minecraft:yellow_terracotta": [
+  186,
+  133,
+  35
+ ],
+ "minecraft:yellow_wool": [
+  249,
+  198,
+  40
+ ],
+ "morered:gray_network_cable": [
+  57,
+  57,
+  57
+ ],
+ "morered:red_alloy_wire": [
+  216,
+  0,
+  0
+ ],
+ "powah:ender_gate_nitro": [
+  12,
+  37,
+  42
+ ],
+ "powah:uraninite_ore_poor": [
+  114,
+  128,
+  121
+ ],
+ "railcraft:crushed_obsidian": [
+  30,
+  21,
+  50
+ ],
+ "railcraft:firestone_ore": [
+  133,
+  58,
+  35
+ ],
+ "railcraft:lead_ore": [
+  119,
+  118,
+  124
+ ],
+ "railcraft:tin_ore": [
+  138,
+  138,
+  138
+ ],
+ "rftoolsbase:dimensionalshard_nether": [
+  126,
+  91,
+  91
+ ],
+ "sophisticatedbackpacks:copper_backpack": [
+  119,
+  115,
+  113
+ ],
+ "supplementaries:ash": [
+  124,
+  116,
+  107
+ ],
+ "supplementaries:ashen_basalt": [
+  124,
+  116,
+  107
+ ],
+ "supplementaries:blaze_rod": [
+  222,
+  165,
+  55
+ ],
+ "torchmaster:dreadlamp": [
+  15,
+  11,
+  25
+ ],
+ "torchmaster:feral_flare_lantern": [
+  101,
+  87,
+  46
+ ],
+ "torchmaster:megatorch": [
+  150,
+  122,
+  61
+ ],
+ "waystones:blackstone_waystone": [
+  40,
+  34,
+  39
+ ],
+ "waystones:waystone": [
+  134,
+  136,
+  135
+ ],
+ "waystones:white_portstone": [
+  134,
+  136,
+  135
+ ],
+ "yigd:grave": [
+  126,
+  126,
+  126
+ ]
+}

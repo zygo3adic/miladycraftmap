@@ -1,0 +1,66 @@
+{
+  "dimension": "overworld",
+  "sourceWidth": 11360,
+  "sourceHeight": 11360,
+  "tileWidth": 96,
+  "tileHeight": 64,
+  "palette": [
+    "#5e6539",
+    "#d9d9db",
+    "#647059",
+    "#3257a2",
+    "#2d491a",
+    "#829fdc",
+    "#2c3f9a",
+    "#b7b3aa",
+    "#916740",
+    "#828582",
+    "#3c84b1",
+    "#455332",
+    "#495b68",
+    "#101018",
+    "#ff5fd2",
+    "#ffee58"
+  ],
+  "chromeIndex": 13,
+  "pinIndex": 14,
+  "playerIndex": 15,
+  "levels": [
+    {
+      "scale": 4,
+      "cols": 15,
+      "rows": 15,
+      "pixelWidth": 2840,
+      "pixelHeight": 2840
+    },
+    {
+      "scale": 8,
+      "cols": 8,
+      "rows": 8,
+      "pixelWidth": 1420,
+      "pixelHeight": 1420
+    },
+    {
+      "scale": 16,
+      "cols": 4,
+      "rows": 4,
+      "pixelWidth": 710,
+      "pixelHeight": 710
+    },
+    {
+      "scale": 32,
+      "cols": 2,
+      "rows": 2,
+      "pixelWidth": 355,
+      "pixelHeight": 355
+    },
+    {
+      "scale": 64,
+      "cols": 1,
+      "rows": 1,
+      "pixelWidth": 177,
+      "pixelHeight": 177
+    }
+  ],
+  "totalTiles": 310
+}

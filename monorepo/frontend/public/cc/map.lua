@@ -1,0 +1,600 @@
+--[[
+  map.lua -- the Miladycraft overworld map on a monitor, with live players
+
+  Peripherals: monitor (required, ADVANCED -- a normal monitor has no
+  colour), playerDetector (optional, for live player positions).
+
+  Terrain comes from the tiles that make-ccmap.py writes beside the
+  website's WebP pyramid. Those are already in term.blit's three
+  arguments, so this program never converts anything: it slices strings
+  out of tiles and blits them. That matters because the server runs
+  computer_threads = 1 with a 5 ms budget per tick.
+
+  Pins come from the map site's GET /screenshots, the same endpoint
+  pinfeed.lua polls. Players come from the Player Detector, which is
+  configured here with playerDetMaxRange = -1 and morePlayerInformation,
+  so getPlayerPos returns coordinates and dimension for everyone on the
+  server -- the one thing the website cannot show.
+
+  Touch the map to recentre, or touch a pin to select it. The buttons in
+  the status bar zoom. Arrow keys and +/- work too if you are sat at the
+  computer rather than the monitor.
+]]
+
+local CONFIG = {
+  -- Public origin of the map site, no trailing slash. The CC http config
+  -- denies "$private", so a LAN address will not work.
+  site = "https://miladycraftmap-production.up.railway.app",
+
+  -- World coordinates of the top-left pixel of the overworld render.
+  -- Same values the website reads from MAP_ORIGIN_X / MAP_ORIGIN_Z.
+  originX = -5680,
+  originZ = -5680,
+
+  playerRefresh = 2,    -- seconds
+  pinRefresh    = 60,   -- seconds
+  tileCacheMax  = 24,   -- tiles held in RAM (~18 KB each)
+
+  showPlayerNames = true,
+  startLevel = nil,     -- nil = start zoomed out
+}
+
+--------------------------------------------------------------------------
+-- peripherals
+--------------------------------------------------------------------------
+
+local mon      = peripheral.find("monitor")
+local detector = peripheral.find("playerDetector")
+
+if not mon  then error("No monitor attached", 0) end
+if not http then error("HTTP is disabled in the CC:Tweaked config", 0) end
+if CONFIG.site:find("REPLACE%-ME") then
+  error("Set CONFIG.site to the map site's public origin first.", 0)
+end
+if not mon.setPaletteColour then
+  error("That monitor has no colour. This needs an Advanced Monitor.", 0)
+end
+
+mon.setTextScale(0.5)
+
+local HEX = "0123456789abcdef"
+
+--------------------------------------------------------------------------
+-- manifest and palette
+--------------------------------------------------------------------------
+
+local function getJSON(url)
+  local res, err = http.get({ url = url, headers = { Accept = "application/json" },
+                              timeout = 20 })
+  if not res then return nil, tostring(err) end
+  local code, body = res.getResponseCode(), res.readAll()
+  res.close()
+  if code ~= 200 then return nil, ("HTTP %d"):format(code) end
+  local data = textutils.unserialiseJSON(body)
+  if type(data) ~= "table" then return nil, "response was not JSON" end
+  return data
+end
+
+print("loading manifest ...")
+local manifest, mErr = getJSON(CONFIG.site .. "/ccmap/manifest.json")
+if not manifest then error("Could not load ccmap manifest: " .. tostring(mErr), 0) end
+
+local TILE_W  = manifest.tileWidth
+local TILE_H  = manifest.tileHeight
+local LEVELS  = manifest.levels          -- finest first
+local CHROME  = HEX:sub(manifest.chromeIndex + 1, manifest.chromeIndex + 1)
+local PIN     = HEX:sub(manifest.pinIndex + 1, manifest.pinIndex + 1)
+local PLAYER  = HEX:sub(manifest.playerIndex + 1, manifest.playerIndex + 1)
+
+local CHROME_C = 2 ^ manifest.chromeIndex
+
+-- Every one of the sixteen slots is redefined below, so colours.white and
+-- colours.black no longer mean what their names say -- slot 0 here is an
+-- olive terrain green. The status bar picks its own pair instead: chrome
+-- for the background, and whichever terrain colour came out brightest for
+-- the text, which is reliably a near-white on any render.
+local TEXT_INDEX, best = 0, -1
+for i = 1, manifest.chromeIndex do
+  local r, g, b = manifest.palette[i]:match("^#(%x%x)(%x%x)(%x%x)$")
+  if r then
+    local lum = 0.2126 * tonumber(r, 16) + 0.7152 * tonumber(g, 16)
+              + 0.0722 * tonumber(b, 16)
+    if lum > best then best, TEXT_INDEX = lum, i - 1 end
+  end
+end
+local TEXT   = HEX:sub(TEXT_INDEX + 1, TEXT_INDEX + 1)
+local TEXT_C = 2 ^ TEXT_INDEX
+
+for i, hexColour in ipairs(manifest.palette) do
+  local r, g, b = hexColour:match("^#(%x%x)(%x%x)(%x%x)$")
+  if r then
+    mon.setPaletteColour(2 ^ (i - 1),
+      tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255)
+  end
+end
+
+--------------------------------------------------------------------------
+-- tile cache
+--
+-- Tiles are held in RAM, never written to disk: computer_space_limit is
+-- 1 MB here, which is only about 25 full screens of blit data.
+--------------------------------------------------------------------------
+
+local cache, cacheOrder = {}, {}
+
+local function cacheKey(li, tx, ty) return li .. ":" .. tx .. ":" .. ty end
+
+local function cachePut(key, tile)
+  if not cache[key] then cacheOrder[#cacheOrder + 1] = key end
+  cache[key] = tile
+  while #cacheOrder > CONFIG.tileCacheMax do
+    local oldest = table.remove(cacheOrder, 1)
+    if oldest ~= key then cache[oldest] = nil end
+  end
+end
+
+local function parseTile(body)
+  local lines = {}
+  for line in body:gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+  local tile = { text = {}, fg = {}, bg = {} }
+  for r = 1, TILE_H do
+    local base = (r - 1) * 3
+    tile.text[r] = lines[base + 1]
+    tile.fg[r]   = lines[base + 2]
+    tile.bg[r]   = lines[base + 3]
+    if not tile.bg[r] then return nil end
+  end
+  return tile
+end
+
+local blankTile
+local function blank()
+  if not blankTile then
+    blankTile = { text = {}, fg = {}, bg = {} }
+    for r = 1, TILE_H do
+      blankTile.text[r] = string.rep(" ", TILE_W)
+      blankTile.fg[r]   = string.rep(CHROME, TILE_W)
+      blankTile.bg[r]   = string.rep(CHROME, TILE_W)
+    end
+  end
+  return blankTile
+end
+
+-- Fetch whatever is missing for this frame, several at once. Each
+-- http.get runs in its own coroutine under parallel, so the round trips
+-- overlap instead of stacking up.
+local function fetchTiles(wanted)
+  local jobs = {}
+  for _, w in ipairs(wanted) do
+    if not cache[w.key] then
+      jobs[#jobs + 1] = function()
+        local url = ("%s/ccmap/%d/%d_%d.cct")
+          :format(CONFIG.site, LEVELS[w.li].scale, w.tx, w.ty)
+        local res = http.get({ url = url, timeout = 20 })
+        if res then
+          local body = res.readAll()
+          res.close()
+          cachePut(w.key, parseTile(body) or blank())
+        else
+          -- A miss is cached as blank so a hole outside the map, or a
+          -- tile that genuinely is not there, is not re-requested every
+          -- single frame.
+          cachePut(w.key, blank())
+        end
+      end
+    end
+  end
+  if #jobs > 0 then parallel.waitForAll(table.unpack(jobs)) end
+end
+
+--------------------------------------------------------------------------
+-- view
+--------------------------------------------------------------------------
+
+local cols, rows = mon.getSize()
+local BAR = 2                       -- status bar rows at the bottom
+local mapRows = rows - BAR
+
+local view = {
+  li = CONFIG.startLevel or #LEVELS, -- index into LEVELS; higher = coarser
+  cx = 0,                            -- top-left character cell of the view
+  cy = 0,
+}
+
+local function level() return LEVELS[view.li] end
+
+-- Character-grid size of the map *content* at this level. Deliberately not
+-- the tile grid: the encoder pads the last row and column of tiles out
+-- with chrome, and centring on the padded grid puts the world off-centre
+-- and makes the coordinate readout disagree with the map underneath.
+local function levelChars()
+  local l = level()
+  return math.ceil(l.pixelWidth / 2), math.ceil(l.pixelHeight / 3)
+end
+
+local function clampView()
+  local lw, lh = levelChars()
+  if lw >= cols then
+    view.cx = math.max(0, math.min(view.cx, lw - cols))
+  else
+    view.cx = -math.floor((cols - lw) / 2)   -- map narrower than the screen
+  end
+  if lh >= mapRows then
+    view.cy = math.max(0, math.min(view.cy, lh - mapRows))
+  else
+    view.cy = -math.floor((mapRows - lh) / 2)
+  end
+end
+
+-- World <-> subpixel. A subpixel is square and covers `scale` blocks on
+-- both axes; a character cell is 2 subpixels wide and 3 tall, which is
+-- why the two axes divide differently.
+local function worldToCell(x, z)
+  local s = level().scale
+  local sx = (x - CONFIG.originX) / s
+  local sy = (z - CONFIG.originZ) / s
+  return math.floor(sx / 2), math.floor(sy / 3)
+end
+
+local function cellToWorld(cx, cy)
+  local s = level().scale
+  return math.floor(CONFIG.originX + (cx * 2 + 1) * s),
+         math.floor(CONFIG.originZ + (cy * 3 + 1.5) * s)
+end
+
+local function centreOn(x, z)
+  local cx, cy = worldToCell(x, z)
+  view.cx = cx - math.floor(cols / 2)
+  view.cy = cy - math.floor(mapRows / 2)
+  clampView()
+end
+
+local function centreWorld()
+  return cellToWorld(view.cx + math.floor(cols / 2),
+                     view.cy + math.floor(mapRows / 2))
+end
+
+local function setLevel(li)
+  li = math.max(1, math.min(#LEVELS, li))
+  if li == view.li then return false end
+  local x, z = centreWorld()
+  view.li = li
+  centreOn(x, z)
+  return true
+end
+
+--------------------------------------------------------------------------
+-- data
+--------------------------------------------------------------------------
+
+local pins, players, selected = {}, {}, nil
+local pinError, playerError
+
+local function refreshPins()
+  local data, err = getJSON(CONFIG.site .. "/screenshots")
+  if not data then pinError = err; return false end
+  pinError = nil
+  local out = {}
+  for _, s in ipairs(data) do
+    -- Coordinates are not comparable across dimensions, and this map is
+    -- the overworld only, so anything else is dropped rather than drawn
+    -- at a meaningless place.
+    if (s.dimension or "overworld") == "overworld" and s.x and s.z then
+      out[#out + 1] = {
+        id = s.id,
+        x = math.floor(tonumber(s.x) or 0),
+        z = math.floor(tonumber(s.z) or 0),
+        caption = (s.caption ~= nil and s.caption ~= "") and tostring(s.caption)
+                  or "Untitled",
+        who = s.remilia_handle and ("~" .. tostring(s.remilia_handle)) or "milady",
+        likes = tonumber(s.likes) or 0,
+      }
+    end
+  end
+  pins = out
+  return true
+end
+
+local function refreshPlayers()
+  if not detector then return false end
+  local ok, names = pcall(detector.getOnlinePlayers)
+  if not ok or type(names) ~= "table" then playerError = "detector unavailable"; return false end
+  playerError = nil
+  local out = {}
+  for _, name in ipairs(names) do
+    local gotPos, pos = pcall(detector.getPlayerPos, name)
+    if gotPos and type(pos) == "table" and pos.x then
+      local dim = tostring(pos.dimension or "minecraft:overworld")
+      if dim:find("overworld", 1, true) then
+        out[#out + 1] = {
+          name = name,
+          x = math.floor(pos.x),
+          z = math.floor(pos.z),
+          y = math.floor(pos.y or 0),
+        }
+      end
+    end
+  end
+  players = out
+  return true
+end
+
+--------------------------------------------------------------------------
+-- drawing
+--------------------------------------------------------------------------
+
+local base = nil   -- composed terrain rows, reused for overlay-only redraws
+
+local function composeBase()
+  local wanted, seen = {}, {}
+  local ty0 = math.floor(view.cy / TILE_H)
+  local ty1 = math.floor((view.cy + mapRows - 1) / TILE_H)
+  local tx0 = math.floor(view.cx / TILE_W)
+  local tx1 = math.floor((view.cx + cols - 1) / TILE_W)
+  local l = level()
+
+  for ty = ty0, ty1 do
+    for tx = tx0, tx1 do
+      if tx >= 0 and ty >= 0 and tx < l.cols and ty < l.rows then
+        local key = cacheKey(view.li, tx, ty)
+        if not seen[key] then
+          seen[key] = true
+          wanted[#wanted + 1] = { key = key, li = view.li, tx = tx, ty = ty }
+        end
+      end
+    end
+  end
+  fetchTiles(wanted)
+
+  local out = {}
+  for r = 0, mapRows - 1 do
+    local levelRow = view.cy + r
+    local ty = math.floor(levelRow / TILE_H)
+    local within = levelRow % TILE_H + 1
+    local text, fg, bg = {}, {}, {}
+    local x, remaining = view.cx, cols
+
+    while remaining > 0 do
+      local tx = math.floor(x / TILE_W)
+      local off = x % TILE_W
+      local take = math.min(TILE_W - off, remaining)
+      local tile
+      if tx >= 0 and ty >= 0 and tx < l.cols and ty < l.rows then
+        tile = cache[cacheKey(view.li, tx, ty)]
+      end
+      tile = tile or blank()
+      text[#text + 1] = tile.text[within]:sub(off + 1, off + take)
+      fg[#fg + 1]     = tile.fg[within]:sub(off + 1, off + take)
+      bg[#bg + 1]     = tile.bg[within]:sub(off + 1, off + take)
+      x = x + take
+      remaining = remaining - take
+    end
+
+    out[r + 1] = { table.concat(text), table.concat(fg), table.concat(bg) }
+  end
+  base = out
+end
+
+local function splice(s, pos, piece)
+  return s:sub(1, pos - 1) .. piece .. s:sub(pos + #piece)
+end
+
+-- A marker fills its whole character cell rather than lighting a single
+-- subpixel: one 3x3-pixel dot is invisible at arm's length on a monitor.
+local function mark(row, col, colourHex)
+  if col < 1 or col > cols then return end
+  row[1] = splice(row[1], col, " ")
+  row[2] = splice(row[2], col, colourHex)
+  row[3] = splice(row[3], col, colourHex)
+end
+
+local function label(row, col, text, fgHex, bgHex)
+  if col > cols then return end
+  if col < 1 then text = text:sub(2 - col); col = 1 end
+  if col + #text - 1 > cols then text = text:sub(1, cols - col + 1) end
+  if #text == 0 then return end
+  row[1] = splice(row[1], col, text)
+  row[2] = splice(row[2], col, string.rep(fgHex, #text))
+  row[3] = splice(row[3], col, string.rep(bgHex, #text))
+end
+
+local buttons = {}
+
+local function drawBar()
+  local x, z = centreWorld()
+  local l = level()
+
+  mon.setBackgroundColour(CHROME_C)
+  mon.setTextColour(TEXT_C)
+  for r = mapRows + 1, rows do
+    mon.setCursorPos(1, r)
+    mon.write(string.rep(" ", cols))
+  end
+
+  local left = ("X %d  Z %d   1px=%db   pins %d   online %d")
+    :format(x, z, l.scale, #pins, #players)
+  mon.setCursorPos(1, mapRows + 1)
+  mon.write(left:sub(1, cols - 14))
+
+  buttons = {}
+  local function button(text, atCol, action)
+    mon.setCursorPos(atCol, mapRows + 1)
+    mon.setBackgroundColour(TEXT_C)
+    mon.setTextColour(CHROME_C)
+    mon.write(text)
+    mon.setBackgroundColour(CHROME_C)
+    mon.setTextColour(TEXT_C)
+    buttons[#buttons + 1] = { c0 = atCol, c1 = atCol + #text - 1, action = action }
+  end
+  button(" - ", cols - 12, "out")
+  button(" + ", cols - 8,  "in")
+  button(" fit ", cols - 4, "fit")
+
+  mon.setCursorPos(1, mapRows + 2)
+  local status
+  if selected then
+    status = ("%s  (%d, %d) by %s  %d likes")
+      :format(selected.caption, selected.x, selected.z, selected.who, selected.likes)
+  elseif pinError then
+    status = "pins unavailable: " .. tostring(pinError)
+  elseif not detector then
+    status = "no Player Detector attached - terrain and pins only"
+  elseif playerError then
+    status = "players unavailable: " .. tostring(playerError)
+  else
+    status = "touch the map to recentre, a pin to select it"
+  end
+  mon.write(status:sub(1, cols))
+end
+
+local function draw(recompose)
+  if recompose or not base then composeBase() end
+
+  -- Copy the composed rows before splicing, so the terrain does not have
+  -- to be rebuilt every time a player moves two blocks.
+  local frame = {}
+  for r = 1, mapRows do
+    local b = base[r]
+    frame[r] = { b[1], b[2], b[3] }
+  end
+
+  for _, pin in ipairs(pins) do
+    local cx, cy = worldToCell(pin.x, pin.z)
+    local col, row = cx - view.cx + 1, cy - view.cy + 1
+    if row >= 1 and row <= mapRows then
+      mark(frame[row], col, PIN)
+    end
+  end
+
+  for _, p in ipairs(players) do
+    local cx, cy = worldToCell(p.x, p.z)
+    local col, row = cx - view.cx + 1, cy - view.cy + 1
+    if row >= 1 and row <= mapRows then
+      mark(frame[row], col, PLAYER)
+      if CONFIG.showPlayerNames then
+        label(frame[row], col + 2, p.name:sub(1, 12), PLAYER, CHROME)
+      end
+    end
+  end
+
+  for r = 1, mapRows do
+    mon.setCursorPos(1, r)
+    mon.blit(frame[r][1], frame[r][2], frame[r][3])
+  end
+  drawBar()
+end
+
+--------------------------------------------------------------------------
+-- input
+--------------------------------------------------------------------------
+
+local function pinAt(col, row)
+  local best, bestD
+  for _, pin in ipairs(pins) do
+    local cx, cy = worldToCell(pin.x, pin.z)
+    local dc, dr = (cx - view.cx + 1) - col, (cy - view.cy + 1) - row
+    local d = dc * dc + dr * dr
+    if d <= 9 and (not bestD or d < bestD) then best, bestD = pin, d end
+  end
+  return best
+end
+
+local function touch(col, row)
+  if row > mapRows then
+    for _, b in ipairs(buttons) do
+      if col >= b.c0 and col <= b.c1 then
+        if b.action == "in"  then return setLevel(view.li - 1) end
+        if b.action == "out" then return setLevel(view.li + 1) end
+        if b.action == "fit" then
+          view.li = #LEVELS
+          centreOn(CONFIG.originX + manifest.sourceWidth / 2,
+                   CONFIG.originZ + manifest.sourceHeight / 2)
+          return true
+        end
+      end
+    end
+    return false
+  end
+
+  local hit = pinAt(col, row)
+  if hit then
+    selected = hit
+    return false          -- selection only changes the status bar
+  end
+
+  selected = nil
+  local x, z = cellToWorld(view.cx + col - 1, view.cy + row - 1)
+  centreOn(x, z)
+  return true
+end
+
+--------------------------------------------------------------------------
+-- main
+--------------------------------------------------------------------------
+
+print("loading pins ...")
+refreshPins()
+refreshPlayers()
+
+view.li = CONFIG.startLevel or #LEVELS
+centreOn(CONFIG.originX + manifest.sourceWidth / 2,
+         CONFIG.originZ + manifest.sourceHeight / 2)
+draw(true)
+
+print(("map.lua running: %dx%d chars, %d levels, %d pins")
+  :format(cols, rows, #LEVELS, #pins))
+print("Ctrl+T to stop.")
+
+local playerTimer = os.startTimer(CONFIG.playerRefresh)
+local pinTimer    = os.startTimer(CONFIG.pinRefresh)
+
+local ok, err = pcall(function()
+  while true do
+    local ev = { os.pullEvent() }
+    local name = ev[1]
+
+    if name == "monitor_touch" then
+      local moved = touch(ev[3], ev[4])
+      draw(moved)
+
+    elseif name == "timer" and ev[2] == playerTimer then
+      refreshPlayers()
+      draw(false)
+      playerTimer = os.startTimer(CONFIG.playerRefresh)
+
+    elseif name == "timer" and ev[2] == pinTimer then
+      refreshPins()
+      draw(false)
+      pinTimer = os.startTimer(CONFIG.pinRefresh)
+
+    elseif name == "key" then
+      local key, moved = ev[2], false
+      local step = math.floor(cols / 4)
+      if     key == keys.left  then view.cx = view.cx - step; clampView(); moved = true
+      elseif key == keys.right then view.cx = view.cx + step; clampView(); moved = true
+      elseif key == keys.up    then view.cy = view.cy - step; clampView(); moved = true
+      elseif key == keys.down  then view.cy = view.cy + step; clampView(); moved = true
+      elseif key == keys.equals or key == keys.numPadAdd      then moved = setLevel(view.li - 1)
+      elseif key == keys.minus  or key == keys.numPadSubtract then moved = setLevel(view.li + 1)
+      elseif key == keys.q then error("quit", 0)
+      end
+      if moved then draw(true) end
+
+    elseif name == "monitor_resize" then
+      cols, rows = mon.getSize()
+      mapRows = rows - BAR
+      clampView()
+      draw(true)
+    end
+  end
+end)
+
+-- Leave the monitor as it was found; a redefined palette otherwise
+-- persists and makes every other program on it look wrong.
+mon.setBackgroundColour(colours.black)
+mon.setTextColour(colours.white)
+for i = 0, 15 do mon.setPaletteColour(2 ^ i, term.nativePaletteColour(2 ^ i)) end
+mon.clear()
+mon.setCursorPos(1, 1)
+
+if not ok and err ~= "quit" then error(err, 0) end
