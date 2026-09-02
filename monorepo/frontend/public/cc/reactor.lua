@@ -53,8 +53,39 @@ local CONFIG = {
 -- peripherals
 --------------------------------------------------------------------------
 
-local reactor = peripheral.find("fissionReactorLogicAdapter")
-local chat    = peripheral.find("chatBox")
+-- Advanced Peripherals registers snake_case type names -- 0.7.62b uses
+-- "player_detector", not "playerDetector" -- while older releases used
+-- camelCase. peripheral.find with a name that does not match returns nil
+-- silently rather than erroring, which is how this went unnoticed. Try
+-- both spellings, then fall back to whichever attached peripheral
+-- actually exposes the methods needed; that test cannot go stale.
+local function findPeripheral(names, methods)
+  for _, name in ipairs(names) do
+    local found = peripheral.find(name)
+    if found then return found end
+  end
+  for _, side in ipairs(peripheral.getNames()) do
+    local wrapped = peripheral.wrap(side)
+    if wrapped then
+      local complete = true
+      for _, method in ipairs(methods) do
+        if type(wrapped[method]) ~= "function" then
+          complete = false
+          break
+        end
+      end
+      if complete then return wrapped end
+    end
+  end
+  return nil
+end
+
+-- Mekanism builds its peripheral type from the tile at runtime rather
+-- than a constant, so the method test is the reliable half here.
+local reactor = findPeripheral(
+  { "fissionReactorLogicAdapter", "fission_reactor_logic_adapter" },
+  { "scram", "getTemperature" })
+local chat    = findPeripheral({ "chat_box", "chatBox" }, { "sendMessage" })
 local monitor = peripheral.find("monitor")
 
 if not reactor then

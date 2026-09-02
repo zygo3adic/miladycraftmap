@@ -6,11 +6,11 @@ sits in the Prism instance.
 
 | Program | Peripherals | What it does |
 |---|---|---|
-| `map.lua` | monitor (advanced), playerDetector | The overworld map, with pins and live players |
-| `shop.lua` | meBridge, chatBox, an inventory | Public ME storefront driven from chat |
-| `reactor.lua` | fissionReactorLogicAdapter, chatBox, monitor | Fission watchdog with auto-SCRAM |
-| `pinfeed.lua` | chatBox, monitor | Announces new pins from the map site |
-| `survey.lua` | geoScanner, chatBox, playerDetector | Public prospecting kiosk |
+| `map.lua` | monitor (advanced), player_detector | The overworld map, with pins and live players |
+| `shop.lua` | me_bridge, chat_box, an inventory | Public ME storefront driven from chat |
+| `reactor.lua` | Mekanism logic adapter, chat_box, monitor | Fission watchdog with auto-SCRAM |
+| `pinfeed.lua` | chat_box, monitor | Announces new pins from the map site |
+| `survey.lua` | geo_scanner, chat_box, player_detector | Public prospecting kiosk |
 
 ## map.lua
 
@@ -57,6 +57,23 @@ API does no HTTP caching, and nothing in a browser ever requests these.
 Every program is standalone — one file, no shared library — because
 getting files onto server computers is the awkward part and copying one
 file is easier than copying three.
+
+## Peripheral names
+
+Advanced Peripherals 0.7.62b registers **snake_case** type names —
+`player_detector`, `chat_box`, `me_bridge`, `geo_scanner` — where older
+releases used camelCase. `peripheral.find` with a name that does not match
+returns nil silently rather than erroring, so a wrong name looks like a
+missing block.
+
+Each program therefore tries both spellings and then falls back to
+whichever attached peripheral actually exposes the methods it needs. That
+last test is the one that cannot go stale, and it is how the Mekanism
+logic adapter is found too — Mekanism builds its type name from the tile
+at runtime rather than from a constant.
+
+Peripherals work on any face of the computer, or anywhere on a wired
+modem network. There is no need to put them on a particular side.
 
 ## Getting them onto the server
 

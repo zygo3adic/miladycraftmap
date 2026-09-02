@@ -45,8 +45,36 @@ local CONFIG = {
 -- peripherals
 --------------------------------------------------------------------------
 
+-- Advanced Peripherals registers snake_case type names -- 0.7.62b uses
+-- "player_detector", not "playerDetector" -- while older releases used
+-- camelCase. peripheral.find with a name that does not match returns nil
+-- silently rather than erroring, which is how this went unnoticed. Try
+-- both spellings, then fall back to whichever attached peripheral
+-- actually exposes the methods needed; that test cannot go stale.
+local function findPeripheral(names, methods)
+  for _, name in ipairs(names) do
+    local found = peripheral.find(name)
+    if found then return found end
+  end
+  for _, side in ipairs(peripheral.getNames()) do
+    local wrapped = peripheral.wrap(side)
+    if wrapped then
+      local complete = true
+      for _, method in ipairs(methods) do
+        if type(wrapped[method]) ~= "function" then
+          complete = false
+          break
+        end
+      end
+      if complete then return wrapped end
+    end
+  end
+  return nil
+end
+
 local mon      = peripheral.find("monitor")
-local detector = peripheral.find("playerDetector")
+local detector = findPeripheral({ "player_detector", "playerDetector" },
+                               { "getOnlinePlayers", "getPlayerPos" })
 
 if not mon  then error("No monitor attached", 0) end
 if not http then error("HTTP is disabled in the CC:Tweaked config", 0) end
