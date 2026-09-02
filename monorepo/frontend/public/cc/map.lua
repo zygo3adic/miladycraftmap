@@ -39,6 +39,13 @@ local CONFIG = {
 
   showPlayerNames = true,
   startLevel = nil,     -- nil = start zoomed out
+
+  -- Drawn in the corner at the widest zoom only. At that level the map is
+  -- smaller than the screen and sits letterboxed, so the corner is empty
+  -- chrome; at any closer zoom the terrain fills the screen and a title
+  -- would just be sitting on top of somebody's base.
+  title    = "MILADYCRAFT",
+  titleTag = "ALPHA",
 }
 
 --------------------------------------------------------------------------
@@ -548,7 +555,7 @@ local function drawImage()
   mon.write((("%s  (%d, %d)  by %s  %d likes"):format(
     shot.caption, shot.x, shot.z, shot.who, shot.likes)):sub(1, cols))
   mon.setCursorPos(1, mapRows + 2)
-  mon.write(("touch anywhere to go back"):sub(1, cols))
+  mon.write(("right click anywhere to go back"):sub(1, cols))
 end
 
 local function closeShot()
@@ -573,24 +580,29 @@ local function drawBar()
     mon.write(string.rep(" ", cols))
   end
 
+  -- Laid out from the right edge and measured from the labels, so
+  -- renaming a button cannot shove its neighbours off the bar.
+  local labels = { { " - ", "out" }, { " + ", "in" }, { " reset ", "fit" } }
+  local width = -1
+  for _, b in ipairs(labels) do width = width + #b[1] + 1 end
+  local at = cols - width + 1
+
   local left = ("X %d  Z %d   1px=%db   pins %d   online %d")
     :format(x, z, l.scale, #pins, #players)
   mon.setCursorPos(1, mapRows + 1)
-  mon.write(left:sub(1, cols - 14))
+  mon.write(left:sub(1, math.max(0, at - 2)))
 
   buttons = {}
-  local function button(text, atCol, action)
-    mon.setCursorPos(atCol, mapRows + 1)
+  for _, b in ipairs(labels) do
+    mon.setCursorPos(at, mapRows + 1)
     mon.setBackgroundColour(TEXT_C)
     mon.setTextColour(CHROME_C)
-    mon.write(text)
+    mon.write(b[1])
     mon.setBackgroundColour(CHROME_C)
     mon.setTextColour(TEXT_C)
-    buttons[#buttons + 1] = { c0 = atCol, c1 = atCol + #text - 1, action = action }
+    buttons[#buttons + 1] = { c0 = at, c1 = at + #b[1] - 1, action = b[2] }
+    at = at + #b[1] + 1
   end
-  button(" - ", cols - 12, "out")
-  button(" + ", cols - 8,  "in")
-  button(" fit ", cols - 4, "fit")
 
   mon.setCursorPos(1, mapRows + 2)
   local status
@@ -604,7 +616,7 @@ local function drawBar()
   elseif playerError then
     status = "players unavailable: " .. tostring(playerError)
   else
-    status = "touch the map to recentre, a pin to select it"
+    status = "right click the map to move or right click a pin to view it"
   end
   mon.write(status:sub(1, cols))
 end
@@ -637,6 +649,12 @@ local function draw(recompose)
         label(frame[row], col + 2, p.name:sub(1, 12), PLAYER, CHROME)
       end
     end
+  end
+
+  -- #LEVELS is the coarsest entry, so this is the fully zoomed out view.
+  if view.li == #LEVELS and mapRows >= 2 then
+    label(frame[2], 3, CONFIG.title, TEXT, CHROME)
+    label(frame[2], 3 + #CONFIG.title + 1, CONFIG.titleTag, PIN, CHROME)
   end
 
   for r = 1, mapRows do

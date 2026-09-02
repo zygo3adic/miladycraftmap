@@ -37,8 +37,8 @@ Build the biggest monitor you can — 8×6 advanced monitors at text scale
 0.5 is 164×81 characters, which is 328×243 square pixels once the 2×3
 block glyphs are counted. Anything smaller works, just with less map.
 
-Touch the map to recentre, touch a pin to **open its screenshot on the
-monitor**, touch again to go back, and use `[-] [+] [fit]` to zoom. Arrow
+Right click the map to move, right click a pin to **open its screenshot on the
+monitor**, touch again to go back, and use `[-] [+] [reset]` to zoom. Arrow
 keys and `+`/`-` work at the computer itself.
 
 Screenshots go through `GET /cct/:name` on the backend, which re-encodes
