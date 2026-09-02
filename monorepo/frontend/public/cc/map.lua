@@ -10,7 +10,7 @@
   out of tiles and blits them. That matters because the server runs
   computer_threads = 1 with a 5 ms budget per tick.
 
-  Pins come from the map site's GET /screenshots, the same endpoint
+  Pins come from the backend's GET /screenshots, the same endpoint
   pinfeed.lua polls. Players come from the Player Detector, which is
   configured here with playerDetMaxRange = -1 and morePlayerInformation,
   so getPlayerPos returns coordinates and dimension for everyone on the
@@ -74,6 +74,40 @@ local function getJSON(url)
   if type(data) ~= "table" then return nil, "response was not JSON" end
   return data
 end
+
+-- The pins live on the backend service, not on the frontend that serves
+-- the tiles, so the site origin alone is not enough. Rather than make
+-- that a second address to configure and keep in step, read the very
+-- same /config.js the browser reads: it carries apiUrl and the map
+-- origin, both straight from the frontend service's env vars. That means
+-- MAP_ORIGIN_X/Z can only ever be set in one place.
+local function loadSiteConfig()
+  local res = http.get({ url = CONFIG.site .. "/config.js", timeout = 20 })
+  if not res then return nil end
+  local body = res.readAll()
+  res.close()
+  local json = body:match("^window%.CONFIG%s*=%s*(.*);%s*$")
+  if not json then return nil end
+  return textutils.unserialiseJSON(json)
+end
+
+print("reading site config ...")
+local siteConfig = loadSiteConfig()
+CONFIG.api = CONFIG.site
+if siteConfig then
+  if type(siteConfig.apiUrl) == "string" and siteConfig.apiUrl ~= "" then
+    CONFIG.api = (siteConfig.apiUrl:gsub("/+$", ""))
+  end
+  -- An unset MAP_ORIGIN_* reaches config.js as 0, which is a real
+  -- coordinate, so a zero pair is treated as "not configured" and the
+  -- value in CONFIG is kept rather than silently offsetting every pin.
+  local o = siteConfig.origins and siteConfig.origins.overworld
+  if o and (o.x ~= 0 or o.z ~= 0) then
+    CONFIG.originX, CONFIG.originZ = o.x, o.z
+  end
+end
+print(("  api %s"):format(CONFIG.api))
+print(("  origin %d, %d"):format(CONFIG.originX, CONFIG.originZ))
 
 print("loading manifest ...")
 local manifest, mErr = getJSON(CONFIG.site .. "/ccmap/manifest.json")
@@ -271,7 +305,7 @@ local pins, players, selected = {}, {}, nil
 local pinError, playerError
 
 local function refreshPins()
-  local data, err = getJSON(CONFIG.site .. "/screenshots")
+  local data, err = getJSON(CONFIG.api .. "/screenshots")
   if not data then pinError = err; return false end
   pinError = nil
   local out = {}

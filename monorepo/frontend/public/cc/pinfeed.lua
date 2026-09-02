@@ -84,9 +84,26 @@ end
 -- fetch
 --------------------------------------------------------------------------
 
+-- /screenshots is served by the backend, not by the site that serves the
+-- page, so the address is discovered from the frontend's own /config.js
+-- exactly as the browser does it.
+local API = CONFIG.site
+do
+  local res = http.get({ url = CONFIG.site .. "/config.js", timeout = 20 })
+  if res then
+    local body = res.readAll()
+    res.close()
+    local json = body:match("^window%.CONFIG%s*=%s*(.*);%s*$")
+    local cfg = json and textutils.unserialiseJSON(json)
+    if cfg and type(cfg.apiUrl) == "string" and cfg.apiUrl ~= "" then
+      API = (cfg.apiUrl:gsub("/+$", ""))
+    end
+  end
+end
+
 local function fetch()
   local res, err = http.get({
-    url = CONFIG.site .. "/screenshots",
+    url = API .. "/screenshots",
     headers = { ["Accept"] = "application/json" },
     timeout = 15,
   })
