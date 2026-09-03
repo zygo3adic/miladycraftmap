@@ -11,6 +11,7 @@ sits in the Prism instance.
 | `reactor.lua` | Mekanism logic adapter, chat_box, monitor | Fission watchdog with auto-SCRAM |
 | `pinfeed.lua` | chat_box, monitor | Announces new pins from the map site |
 | `survey.lua` | geo_scanner, chat_box, player_detector | Public prospecting kiosk |
+| `startup.lua` | — | Relaunches the map after a chunk reload |
 
 ## map.lua
 
@@ -57,6 +58,35 @@ API does no HTTP caching, and nothing in a browser ever requests these.
 Every program is standalone — one file, no shared library — because
 getting files onto server computers is the awkward part and copying one
 file is easier than copying three.
+
+## Surviving a chunk reload
+
+A computer does not survive its chunk unloading. When the chunk comes
+back the computer **reboots**, and a rebooted computer runs whatever is
+called `startup` and nothing else — so without `startup.lua` the map stops
+the first time everybody walks away and stays stopped.
+
+Install it beside the program:
+
+```
+wget <your-site>/cc/startup.lua startup.lua
+```
+
+Three other things bite on a reload, all handled in `map.lua`:
+
+- **Peripherals attach after the computer boots.** A missing monitor at
+  t=0 is normal, so it waits up to 30 s rather than erroring, and a Player
+  Detector that turns up late is picked up on the next refresh instead of
+  being absent for the whole session.
+- **The network is not up the instant the computer is.** `/config.js` and
+  the manifest are retried ten times rather than killing the program.
+- **A monitor in a different chunk unloads on its own.** Every call on the
+  stale wrapper then throws. The event loop catches that, re-attaches, and
+  redraws — that is what the `peripheral` / `peripheral_detach` branch is
+  for.
+
+None of this keeps the chunk *loaded*. Claim and force-load it in FTB
+Chunks if it is not in the spawn chunks.
 
 ## Peripheral names
 

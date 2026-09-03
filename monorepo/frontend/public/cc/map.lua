@@ -79,7 +79,20 @@ local function findPeripheral(names, methods)
   return nil
 end
 
-local mon      = peripheral.find("monitor")
+-- When a chunk reloads, the computer reboots and starts running before
+-- the blocks around it have necessarily finished attaching. Nothing being
+-- there at t=0 is normal rather than a reason to give up.
+local function waitFor(get, seconds)
+  local found = get()
+  local deadline = os.clock() + (seconds or 30)
+  while not found and os.clock() < deadline do
+    sleep(1)
+    found = get()
+  end
+  return found
+end
+
+local mon = waitFor(function() return peripheral.find("monitor") end, 30)
 local detector = findPeripheral({ "player_detector", "playerDetector" },
                                { "getOnlinePlayers", "getPlayerPos" })
 
@@ -129,7 +142,13 @@ local function loadSiteConfig()
 end
 
 print("reading site config ...")
-local siteConfig = loadSiteConfig()
+local siteConfig
+for attempt = 1, 10 do
+  siteConfig = loadSiteConfig()
+  if siteConfig then break end
+  print(("  no answer yet (%d/10), retrying ..."):format(attempt))
+  sleep(3)
+end
 CONFIG.api = CONFIG.site
 if siteConfig then
   if type(siteConfig.apiUrl) == "string" and siteConfig.apiUrl ~= "" then
@@ -147,7 +166,13 @@ print(("  api %s"):format(CONFIG.api))
 print(("  origin %d, %d"):format(CONFIG.originX, CONFIG.originZ))
 
 print("loading manifest ...")
-local manifest, mErr = getJSON(CONFIG.site .. "/ccmap/manifest.json")
+local manifest, mErr
+for attempt = 1, 10 do
+  manifest, mErr = getJSON(CONFIG.site .. "/ccmap/manifest.json")
+  if manifest then break end
+  print(("  %s (%d/10), retrying ..."):format(tostring(mErr), attempt))
+  sleep(3)
+end
 if not manifest then error("Could not load ccmap manifest: " .. tostring(mErr), 0) end
 
 local TILE_W  = manifest.tileWidth
@@ -389,7 +414,13 @@ local function refreshPins()
 end
 
 local function refreshPlayers()
-  if not detector then return false end
+  if not detector then
+    -- It may simply not have finished attaching when the computer booted,
+    -- in which case players would never appear for the whole session.
+    detector = findPeripheral({ "player_detector", "playerDetector" },
+                              { "getOnlinePlayers", "getPlayerPos" })
+    if not detector then return false end
+  end
   local ok, names = pcall(detector.getOnlinePlayers)
   if not ok or type(names) ~= "table" then playerError = "detector unavailable"; return false end
   playerError = nil
@@ -768,12 +799,34 @@ print(("map.lua running: %dx%d chars, %d levels, %d pins")
   :format(cols, rows, #LEVELS, #pins))
 print("Ctrl+T to stop.")
 
+-- A monitor in a different chunk from the computer unloads on its own,
+-- and afterwards every call on the old wrapper throws. Picking up a fresh
+-- one is the difference between the map coming back and the program dying
+-- the first time somebody walks away.
+local function reacquire()
+  local found = peripheral.find("monitor")
+  if not found or not found.setPaletteColour then return false end
+  mon = found
+  local ok = pcall(function()
+    mon.setTextScale(0.5)
+    applyPalette(manifest.palette)
+    cols, rows = mon.getSize()
+  end)
+  if not ok then return false end
+  mapRows = rows - BAR
+  viewing = nil          -- its encoding was cut for the old grid
+  clampView()
+  if not detector then
+    detector = findPeripheral({ "player_detector", "playerDetector" },
+                              { "getOnlinePlayers", "getPlayerPos" })
+  end
+  return true
+end
+
 local playerTimer = os.startTimer(CONFIG.playerRefresh)
 local pinTimer    = os.startTimer(CONFIG.pinRefresh)
 
-local ok, err = pcall(function()
-  while true do
-    local ev = { os.pullEvent() }
+local function handleEvent(ev)
     local name = ev[1]
 
     if name == "monitor_touch" then
@@ -821,16 +874,41 @@ local ok, err = pcall(function()
       if viewing then closeShot() end
       clampView()
       draw(true)
+
+    elseif name == "peripheral" or name == "peripheral_detach" then
+      -- Something attached or went away. If it was the monitor coming
+      -- back from a chunk reload, this is what picks it up again.
+      if reacquire() then draw(true) end
+    end
+end
+
+local ok, err = pcall(function()
+  while true do
+    local ev = { os.pullEvent() }
+    local handled, failure = pcall(handleEvent, ev)
+    if not handled then
+      if tostring(failure):find("quit", 1, true) then error("quit", 0) end
+      -- Nearly always a stale peripheral wrapper after its chunk came
+      -- back. Re-attach and carry on rather than dropping the map.
+      print("recovering: " .. tostring(failure))
+      if reacquire() then
+        pcall(draw, true)
+      else
+        sleep(2)
+      end
     end
   end
 end)
 
 -- Leave the monitor as it was found; a redefined palette otherwise
--- persists and makes every other program on it look wrong.
-mon.setBackgroundColour(colours.black)
-mon.setTextColour(colours.white)
-for i = 0, 15 do mon.setPaletteColour(2 ^ i, term.nativePaletteColour(2 ^ i)) end
-mon.clear()
-mon.setCursorPos(1, 1)
+-- persists and makes every other program on it look wrong. Wrapped
+-- because the usual reason for getting here is the monitor having gone.
+pcall(function()
+  mon.setBackgroundColour(colours.black)
+  mon.setTextColour(colours.white)
+  for i = 0, 15 do mon.setPaletteColour(2 ^ i, term.nativePaletteColour(2 ^ i)) end
+  mon.clear()
+  mon.setCursorPos(1, 1)
+end)
 
 if not ok and err ~= "quit" then error(err, 0) end
