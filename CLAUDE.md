@@ -669,6 +669,89 @@ that dimension to `DIMENSION_LABELS` and to the backend's `DIMENSIONS` set,
 and set its origin variables. Source PNGs stay out of git (`.gitignore` has
 `frontend/public/MAP*.png`) — only the tiles are committed.
 
+## In-game map (ComputerCraft)
+
+The Minecraft server runs a CC:Tweaked program that draws this same map on
+a monitor, with the pins on it and live player positions the website
+cannot show. It lives in `frontend/public/cc/` and is served as static
+files, so a computer in game installs one with
+`wget <site>/cc/map.lua map`. `startup.lua` relaunches it, because a
+computer reboots when its chunk reloads and runs only `startup`.
+
+**The backend now has a consumer that is not a browser.** That is the
+thing to know before changing an endpoint. A CC computer parses these,
+and a change that a browser shrugs off will silently break the map in
+game — nothing throws, the pins just stop appearing:
+
+- `GET /screenshots` — read for `id`, `filename`, `x`, `z`, `caption`,
+  `dimension`, `remilia_handle` and `likes`. Renaming or nesting any of
+  those breaks it.
+- `GET /config.js` — parsed with a *string match* on
+  `window.CONFIG={...};` for `apiUrl` and `origins.overworld`. It reads
+  that rather than taking a second address to configure, so the map
+  origin can only ever be set in one place. The literal
+  `window.CONFIG=` prefix and trailing semicolon are load-bearing.
+- `GET /cct/:name` — see below.
+
+**CC has no image decoder**, so the WebP pyramid is unusable in game and
+the terrain is re-encoded by `make-ccmap.py` into
+`frontend/public/ccmap/` — a third consumer of the same `MAP.png` that
+`make-tiles.py` slices, not a consumer of its output. 310 tiles, 6.2 MB,
+committed like the WebP ones. Overworld day only.
+
+What a CC monitor draws is a character grid: 164x81 cells at most (an 8x6
+advanced monitor at text scale 0.5), each cell carrying 2x3 subpixels
+through the block glyphs at codepoints 128-159, but only **two colours
+across all six**. So the encoder works per cell — pick the best two
+palette entries for those six subpixels and the bit pattern separating
+them — and precomputes `term.blit`'s three arguments, because the server
+runs `computer_threads = 1` with a 5 ms budget and the client should do
+no conversion at all.
+
+Sixteen palette entries, of which **three are reserved** (chrome, pin,
+player). Without that an overlay has no colour guaranteed to contrast and
+pins vanish over matching ground.
+
+**The two encoders deliberately fit their palettes differently.** Terrain
+uses frequency-weighted k-means over distinct colours; screenshots use
+frequency-weighted median cut over raw pixels. Measured, not assumed: on
+terrain the distinct-colour fit scored 21.6 mean error against 27.6 for
+PIL's median cut and was the only one that kept the badlands, but on a
+screenshot the same idea scored 23.0 against 12.5 and crushed the sky to
+white. A map is flat colour-coding where rare biomes matter; a photo is
+smooth gradients where dominant tones do.
+
+`GET /cct/:name` re-encodes an upload the same way, at whatever character
+grid the monitor asks for, so touching a pin opens the screenshot on the
+monitor. It follows `/thumbs/` exactly — `STORED_NAME` validation,
+in-flight dedup, generated on first request, cached on the volume beside
+the original as `<name>-cc-<cols>x<rows>.cct`. Each screenshot carries its
+own sixteen colours, so opening one swaps the monitor palette and closing
+it swaps back; the map palette is fitted to terrain and renders a sunset
+as mud.
+
+`ccmap` and `cc` are **not** in `CACHED_DIRS`, so both are served
+`no-store` and a regenerated tile or an edited program is live as soon as
+the deploy is. There is nothing to gain by adding them: CC's `http` API
+does no HTTP caching and no browser requests them.
+
+Two things about CC that cost real time to find, so don't rediscover
+them. **Advanced Peripherals registers snake_case type names** —
+`player_detector`, `chat_box`, `me_bridge`, `geo_scanner` — where the docs
+and older versions say camelCase, and `peripheral.find` with a wrong name
+returns nil silently rather than erroring. Every program tries both
+spellings and then falls back to identifying a peripheral by the methods
+it exposes, which is also how the Mekanism reactor adapter is found since
+Mekanism builds its type name from the tile at runtime. And **a monitor
+that re-forms after a chunk reload comes back on CC's stock palette and
+default text scale**, not ours — `monitor_resize` has to restore all
+three or the map redraws through the wrong sixteen colours, which looks
+like the screens have come unlinked from the computer.
+
+The other programs in that folder (`shop.lua`, `reactor.lua`,
+`pinfeed.lua`, `survey.lua`) are server toys and touch nothing here except
+`pinfeed.lua`, which polls `/screenshots` the same way.
+
 ## Decisions already made
 
 - `DATABASE_URL` is set on the **frontend** service as well as the backend. The
@@ -759,6 +842,10 @@ over describing it. They're on Windows; the repo is at `F:\monorepo`.
 
 ## Open
 
+- A collaborator has repo access to write an API for integrating with
+  **remibooru.com**. Nothing of it exists yet. The thing to hand them
+  alongside it is the note above about `/screenshots` and `/config.js`
+  having an in-game consumer, since neither is obvious from the frontend.
 - No submission moderation beyond deletion. Anyone who can reach `POST
   /submit` can still add a pin — deleting is now possible (admin-token
   gated), and RemiliaNET sign-in exists but deliberately doesn't gate posting,

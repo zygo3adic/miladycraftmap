@@ -84,6 +84,13 @@ Three other things bite on a reload, all handled in `map.lua`:
   stale wrapper then throws. The event loop catches that, re-attaches, and
   redraws — that is what the `peripheral` / `peripheral_detach` branch is
   for.
+- **A re-formed multiblock comes back on CC's stock palette.** This is the
+  one that looks like the screens have come unlinked from the computer:
+  the map redraws fine, but through the default sixteen colours instead of
+  the terrain ones. `monitor_resize` therefore restores the text scale and
+  palette as well as the size, and the refresh tick reads one palette
+  entry back each time in case the palette went without a resize to
+  announce it.
 
 None of this keeps the chunk *loaded*. Claim and force-load it in FTB
 Chunks if it is not in the spawn chunks.

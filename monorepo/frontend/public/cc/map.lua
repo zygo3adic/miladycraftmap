@@ -823,6 +823,22 @@ local function reacquire()
   return true
 end
 
+-- Re-forming does not always end with a resize event -- a monitor can
+-- come back the same size it left and simply have lost its palette. One
+-- read per refresh is cheap enough to check every time, where re-applying
+-- all sixteen blindly would push a full screen of monitor traffic on
+-- every tick.
+local function ensurePalette()
+  if viewing then return end          -- the image's palette is meant to differ
+  local ok, red = pcall(mon.getPaletteColour, 1)   -- colour 1 is palette slot 0
+  if not ok or type(red) ~= "number" then return end
+  local hex = manifest.palette[1]:match("^#(%x%x)")
+  if not hex then return end
+  if math.abs(red - tonumber(hex, 16) / 255) > 0.01 then
+    applyPalette(manifest.palette)
+  end
+end
+
 local playerTimer = os.startTimer(CONFIG.playerRefresh)
 local pinTimer    = os.startTimer(CONFIG.pinRefresh)
 
@@ -840,6 +856,7 @@ local function handleEvent(ev)
 
     elseif name == "timer" and ev[2] == playerTimer then
       refreshPlayers()
+      ensurePalette()
       if not viewing then draw(false) end
       playerTimer = os.startTimer(CONFIG.playerRefresh)
 
@@ -867,13 +884,14 @@ local function handleEvent(ev)
       if moved then draw(true) end
 
     elseif name == "monitor_resize" then
-      cols, rows = mon.getSize()
-      mapRows = rows - BAR
-      -- The open encoding was cut for the old grid, so drop it rather
-      -- than blit rows that no longer fit.
-      if viewing then closeShot() end
-      clampView()
-      draw(true)
+      -- This is what a multiblock monitor fires as it re-forms, block by
+      -- block, after its chunk comes back. It returns on CC's stock
+      -- sixteen colours and default text scale, so re-reading the size
+      -- alone would redraw the map through the wrong palette entirely --
+      -- which looks like the screens have come unlinked from the
+      -- computer. reacquire puts the scale, the palette and the size
+      -- back together.
+      if reacquire() then draw(true) end
 
     elseif name == "peripheral" or name == "peripheral_detach" then
       -- Something attached or went away. If it was the monitor coming
