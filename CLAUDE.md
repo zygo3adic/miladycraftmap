@@ -745,8 +745,18 @@ it exposes, which is also how the Mekanism reactor adapter is found since
 Mekanism builds its type name from the tile at runtime. And **a monitor
 that re-forms after a chunk reload comes back on CC's stock palette and
 default text scale**, not ours — `monitor_resize` has to restore all
-three or the map redraws through the wrong sixteen colours, which looks
-like the screens have come unlinked from the computer.
+three or the map redraws through the wrong sixteen colours.
+
+Worse, that monitor can also come back with the *client* stuck on the
+frame it last rendered while the server-side terminal is perfectly up to
+date. Writing to it then changes nothing anybody can see, and the program
+cannot tell: `getSize` answers, `blit` succeeds, and the picture never
+moves. `ServerMonitor.rebuild()` is what makes CC re-send a terminal in
+full, and `setTextScale` is the only thing that reaches it from Lua —
+but it returns early when the value is unchanged, so re-applying 0.5 over
+0.5 does nothing at all. `forceRefresh` in `map.lua` bounces the scale to
+1 and back for exactly this reason, rate limited because each bounce
+fires its own `monitor_resize`.
 
 The other programs in that folder (`shop.lua`, `reactor.lua`,
 `pinfeed.lua`, `survey.lua`) are server toys and touch nothing here except

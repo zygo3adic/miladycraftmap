@@ -230,6 +230,29 @@ end
 
 applyPalette(manifest.palette)
 
+-- A monitor whose chunk has reloaded can end up showing a stale frame on
+-- the client while the server-side terminal is perfectly up to date --
+-- writing to it then changes nothing anybody can see, and the program has
+-- no way to tell from inside. ServerMonitor.rebuild() is what makes CC
+-- re-send a terminal in full, and setTextScale is the only thing reachable
+-- from Lua that reaches it. It returns early when the value is unchanged,
+-- though, so re-applying 0.5 over 0.5 does nothing whatsoever: the scale
+-- has to be bounced to another value and back.
+--
+-- Rate limited because each bounce fires its own monitor_resize, which
+-- arrives back here through reacquire; without the guard that recurses.
+local lastForce = -100
+
+local function forceRefresh()
+  if os.clock() - lastForce < 2 then return end
+  lastForce = os.clock()
+  pcall(function()
+    mon.setTextScale(1)
+    mon.setTextScale(0.5)
+  end)
+  applyPalette(manifest.palette)   -- the rebuild resets it
+end
+
 --------------------------------------------------------------------------
 -- tile cache
 --
@@ -793,6 +816,7 @@ refreshPlayers()
 view.li = CONFIG.startLevel or #LEVELS
 centreOn(CONFIG.originX + manifest.sourceWidth / 2,
          CONFIG.originZ + manifest.sourceHeight / 2)
+forceRefresh()
 draw(true)
 
 print(("map.lua running: %dx%d chars, %d levels, %d pins")
@@ -807,6 +831,7 @@ local function reacquire()
   local found = peripheral.find("monitor")
   if not found or not found.setPaletteColour then return false end
   mon = found
+  forceRefresh()
   local ok = pcall(function()
     mon.setTextScale(0.5)
     applyPalette(manifest.palette)
