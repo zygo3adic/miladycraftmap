@@ -699,14 +699,32 @@ That capture answers **for the dimension the player is standing in**, so each
 world has to be captured from inside it. Only the overworld exists so far
 (295 polygons, 91 teams, 12906 chunks).
 
-**The capture has no names**, of teams or players — only geometry and colour.
-So colour is the team's identity in the data, `name` is a generated
-`Claim NN` placeholder, and `handle` is null until someone who knows the
-server fills it in. Re-running `make-claims.js` matches on colour, so names
-and handles added by hand survive a re-import. `handle` is deliberately a
-RemiliaNET handle rather than a Minecraft name, for the reason under
-*Identity and sign-in*: nothing maps one to the other, so a guess would
-credit whoever happens to hold the matching handle.
+**The capture has no names**, of teams or players — only geometry and colour,
+and JourneyMap's web map exposes no marker, text or label endpoint that would
+carry them (its polygons have a `fontColor`, so the label exists in the mod's
+overlay object; the web serialiser just drops it). They have to be read off
+the in-game map by hand.
+
+`claims-source/owners.tsv` is where that goes: one row per claim with its
+colour, size and a coordinate inside it, and an owner column. A leading `~`
+marks a RemiliaNET handle — the same tilde the profile URLs use, and it stays
+out of anything displayed. `make-claims.js` reads it and keys on **colour**,
+not the generated `Claim NN` label, since colour is the only identity FTB
+gives that survives claims being added, dropped or resized while the
+numbering is just size order.
+
+`handle` is deliberately a RemiliaNET handle rather than a Minecraft name, for
+the reason under *Identity and sign-in*: nothing maps one to the other, so a
+guess would credit whoever happens to hold the matching handle. A claim with
+one raises that account's profile card; the rest carry their name in a
+`title`.
+
+**Claims keep their FTB colour and are not re-themed to the owner's account
+hue**, even though signing in re-themes the rest of the site from exactly
+that. These colours are what players see on the in-game map, and a claim
+reading as a different colour here than in game is worse than one that
+doesn't match the site palette. It would also cost a profile request per team
+on every load.
 
 The polygons are boundary rings, so `make-claims.js` rasterises them to chunk
 cells — even-odd scanline sampling each chunk's centre, with hole rings thrown

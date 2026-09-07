@@ -141,8 +141,32 @@ function hexToHue(hex) {
   return Math.round(((h * 60) + 360) % 360);
 }
 
-// Names and handles are added by hand and must survive a re-import; colour is
-// the only stable identity the capture gives us, so that is what they key on.
+/* Owners are filled in by hand in claims-source/owners.tsv, since the capture
+   carries no names. Keyed on colour, not on the generated "Claim NN" label:
+   colour is the only identity FTB gives us that survives claims being added,
+   dropped or resized, whereas the numbering is just size order and shifts.
+   A leading "~" marks a RemiliaNET handle — the same tilde their profile URLs
+   use. It belongs to the URL only and is never displayed beside the name. */
+const OWNERS = "claims-source/owners.tsv";
+const owners = new Map();
+
+if (fs.existsSync(OWNERS)) {
+  for (const line of fs.readFileSync(OWNERS, "utf8").split("\n")) {
+    if (!line.trim() || line.startsWith("#")) continue;
+    const [, colour, , , , owner] = line.split("\t");
+    const value = (owner ?? "").trim();
+    if (!colour || !value) continue;
+    owners.set(
+      colour.trim().toLowerCase(),
+      value.startsWith("~")
+        ? { name: value.slice(1), handle: value.slice(1) }
+        : { name: value, handle: null },
+    );
+  }
+}
+
+// Anything already in claims.json still wins over a generated placeholder, so
+// an edit made directly there isn't lost either.
 const existing = new Map();
 if (fs.existsSync(OUT)) {
   try {
@@ -201,12 +225,16 @@ const teams = [...byColour.entries()]
   })
   .sort((a, b) => b._chunks - a._chunks)
   .map((team, i) => {
+    const owner = owners.get(team.color);
     const prior = existing.get(team.color);
     const { _chunks, ...rest } = team;
+    const placeholder = `Claim ${String(i + 1).padStart(2, "0")}`;
     return {
       ...rest,
-      name: prior?.name || `Claim ${String(i + 1).padStart(2, "0")}`,
-      handle: prior?.handle ?? null,
+      // owners.tsv first, then anything edited straight into claims.json,
+      // then the size-ordered placeholder.
+      name: owner?.name || (prior?.name !== placeholder ? prior?.name : null) || placeholder,
+      handle: owner?.handle ?? prior?.handle ?? null,
       chunks: _chunks,
     };
   });
@@ -231,5 +259,8 @@ fs.writeFileSync(OUT, JSON.stringify({
   teams,
 }, null, 1) + "\n");
 
+const named = teams.filter((t) => !/^Claim \d\d$/.test(t.name)).length;
+const linked = teams.filter((t) => t.handle).length;
 console.log(`\n${teams.length} teams, ${totalChunks} chunks, ${totalRects} rectangles after merging`);
+console.log(`${named} named, ${linked} linked to a RemiliaNET account, ${teams.length - named} still placeholders`);
 console.log(`wrote ${OUT}`);

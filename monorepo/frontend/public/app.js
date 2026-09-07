@@ -764,18 +764,24 @@ const CHUNK = 16;
 
 let claimTeams = [];              // as authored, all dimensions
 let claimsOn = true;
-const claimHues = new Map();      // team name -> hue, once a profile resolves
 
-/* A stable hue for a team with no declared one and no account to borrow from.
-   Arbitrary but deterministic, so a claim doesn't change colour on reload. */
+/* A stable hue for a team with no declared one. Arbitrary but deterministic,
+   so a claim doesn't change colour on reload. Imported claims always carry a
+   hue taken from the team's own FTB colour, so this only covers hand-authored
+   entries.
+
+   Deliberately not the owner's RemiliaNET hue, even though the site themes
+   itself from exactly that when you sign in: these colours are what players
+   see on the in-game map, and a claim that reads as a different colour here
+   than in game is worse than one that doesn't match the site palette. It
+   would also cost a profile request per team on every load. */
 function hueFromName(name) {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
   return h;
 }
 
-const claimHue = (team) =>
-  claimHues.get(team.name) ?? team.hue ?? hueFromName(team.name);
+const claimHue = (team) => team.hue ?? hueFromName(team.name);
 
 /* Chunk list -> as few rectangles as cover it. One element per chunk would be
    thousands of nodes for a real claim, and every internal edge would show
@@ -898,7 +904,14 @@ function renderClaims() {
     if (!cells.length) continue;
 
     const hue = claimHue(team);
-    const label = team.handle ? `${team.name} · ${team.handle}` : team.name;
+    /* A claim named after the account that holds it — the "~handle" rows in
+       owners.tsv — has name and handle identical, so showing both reads as
+       "beem · beem". Only a team name that differs from the handle earns the
+       second half. */
+    const label =
+      team.handle && team.handle !== team.name
+        ? `${team.name} · ${team.handle}`
+        : team.name;
 
     // Chunk coordinates are world blocks / 16, so back to blocks, then the
     // dimension's own origin makes them map pixels.
@@ -942,17 +955,6 @@ function renderClaims() {
     }
   }
 
-  /* Repaint in the owner's own colour once their profile is known. Done after
-     drawing rather than before, so the overlay doesn't wait on the network,
-     and only for teams whose hue wasn't authored outright. */
-  for (const team of claimTeams) {
-    if (!team.handle || team.hue != null || claimHues.has(team.name)) continue;
-    fetchProfile(team.handle).then((profile) => {
-      if (profile?.color == null) return;
-      claimHues.set(team.name, profile.color);
-      renderClaims();
-    });
-  }
 }
 
 async function loadClaims() {
