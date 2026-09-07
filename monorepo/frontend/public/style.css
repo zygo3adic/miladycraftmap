@@ -542,7 +542,13 @@ img.is-loading {
   user-select: none;
 }
 
-#pins { position: absolute; top: 0; left: 0; z-index: 2; }
+/* Between the tiles and the pins, and it must carry a z-index of its own:
+   #tiles has one, so a claim layer at the default `auto` is painted over by
+   the terrain and vanishes even though its own styles applied. Left unsized
+   like the other layers, since every child is absolutely positioned and
+   sizing it to the map would stretch the paint bounds to 11360px. */
+#claims { position: absolute; top: 0; left: 0; z-index: 2; }
+#pins { position: absolute; top: 0; left: 0; z-index: 3; }
 
 .pin {
   position: absolute;
@@ -674,6 +680,43 @@ img.is-loading {
   display: flex;
   gap: 6px;
 }
+/* A claimed area: a translucent fill with a solid edge, both from the team's
+   own hue through the same formulas as every other surface. The fill has to
+   stay light — it sits over terrain that still has to be readable — so the
+   border is what actually delineates it.
+
+   `box-sizing: border-box` matters: the width is an exact multiple of 16 map
+   pixels, and a border outside that would make every claim a chunk too big.
+   Positions are in map pixels, so the map transform scales these with the
+   terrain, exactly like pins. */
+.claim {
+  position: absolute;
+  background: hsl(var(--h), 70%, 55%, 0.22);
+  cursor: help;
+}
+.claim:hover {
+  background: hsl(var(--h), 70%, 55%, 0.38);
+}
+
+/* The outline, drawn only where a claim ends — see outlineSegments(). A
+   border on the fill rectangles would draw every seam between them instead,
+   and no amount of merging removes those, since an irregular claim has to
+   split into rectangles somewhere.
+
+   pointer-events: none so the edges never take a hover from the fill they sit
+   on, which would flicker the profile card exactly as an un-disabled
+   #pinPreview does. */
+.claim-edge {
+  position: absolute;
+  height: 1px;
+  background: hsl(var(--h), 65%, 40%, 0.85);
+  pointer-events: none;
+}
+.claim-edge.is-vertical {
+  width: 1px;
+  height: auto;
+}
+
 /* Nothing here may touch #readout's `margin-left: auto` — that's what holds it
    against the right edge, so the coordinates sit in the same place whichever
    world is showing rather than shifting with the number of switcher rows. */

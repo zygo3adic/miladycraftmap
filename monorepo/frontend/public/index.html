@@ -71,6 +71,8 @@
         <h1 class="module-title" data-mark="寰宇">World map</h1>
         <div id="dimSwitch" role="group" aria-label="Dimension" hidden></div>
         <div id="layerSwitch" role="group" aria-label="Map style"></div>
+        <button id="claimsToggle" class="layerBtn" type="button"
+                aria-pressed="true" title="Show claimed chunks">Claims</button>
         <div id="readout" role="status" aria-live="off">
           <span class="k">X</span><span id="rx" class="v">—</span>
           <span class="k">Z</span><span id="rz" class="v">—</span>
@@ -83,6 +85,9 @@
           <div id="canvas">
             <div id="backdrop" aria-hidden="true"></div>
             <div id="tiles" aria-hidden="true"></div>
+            <!-- Under the pins deliberately: a claim covers many chunks, so
+                 above them it would swallow every pin click inside it. -->
+            <div id="claims"></div>
             <div id="pins"></div>
             <div id="ghost" hidden aria-hidden="true"></div>
           </div>

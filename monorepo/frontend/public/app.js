@@ -21,9 +21,11 @@ const stage = document.getElementById("stage");
 const canvas = document.getElementById("canvas");
 const backdrop = document.getElementById("backdrop");
 const tilesLayer = document.getElementById("tiles");
+const claimLayer = document.getElementById("claims");
 const pinLayer = document.getElementById("pins");
 const ghost = document.getElementById("ghost");
 const mapError = document.getElementById("mapError");
+const claimsToggle = document.getElementById("claimsToggle");
 const dimSwitch = document.getElementById("dimSwitch");
 const layerSwitch = document.getElementById("layerSwitch");
 const countEl = document.getElementById("count");
@@ -747,6 +749,236 @@ function showPinPreview(shot, pin) {
 
   pinPreview.style.left = `${left}px`;
   pinPreview.style.top = `${top}px`;
+}
+
+/* ---- claimed chunks ---------------------------------------------------
+   Drawn from data rather than baked into the map render, for three reasons:
+   a painted image can't say who owns the pixel under the cursor, claims
+   change without anyone re-rendering an 11360px PNG, and each team's colour
+   can then come from its own RemiliaNET hue — the same number that themes
+   the rest of the site — instead of a second palette.
+
+   A chunk is 16 blocks, so 16 map pixels at 1:1, and every origin is
+   chunk-aligned, so the grid lands exactly. */
+const CHUNK = 16;
+
+let claimTeams = [];              // as authored, all dimensions
+let claimsOn = true;
+const claimHues = new Map();      // team name -> hue, once a profile resolves
+
+/* A stable hue for a team with no declared one and no account to borrow from.
+   Arbitrary but deterministic, so a claim doesn't change colour on reload. */
+function hueFromName(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+  return h;
+}
+
+const claimHue = (team) =>
+  claimHues.get(team.name) ?? team.hue ?? hueFromName(team.name);
+
+/* Chunk list -> as few rectangles as cover it. One element per chunk would be
+   thousands of nodes for a real claim, and every internal edge would show
+   through the border. Runs are merged along x, then identical runs merged
+   down z, which collapses the rectangular blocks claims actually come in. */
+function mergeChunks(cells) {
+  const rows = new Map(); // cz -> sorted unique cx
+  for (const [cx, cz] of cells) {
+    if (!rows.has(cz)) rows.set(cz, new Set());
+    rows.get(cz).add(cx);
+  }
+
+  // Each row becomes horizontal runs [x1, x2].
+  const runsByRow = new Map();
+  for (const [cz, xs] of rows) {
+    const sorted = [...xs].sort((a, b) => a - b);
+    const runs = [];
+    let start = sorted[0];
+    let prev = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] === prev + 1) { prev = sorted[i]; continue; }
+      runs.push([start, prev]);
+      start = prev = sorted[i];
+    }
+    runs.push([start, prev]);
+    runsByRow.set(cz, runs);
+  }
+
+  // Grow each run downward while the row below has exactly the same span.
+  const rects = [];
+  const used = new Set();
+  for (const cz of [...runsByRow.keys()].sort((a, b) => a - b)) {
+    for (const [x1, x2] of runsByRow.get(cz)) {
+      const key = `${cz}:${x1}:${x2}`;
+      if (used.has(key)) continue;
+      let z2 = cz;
+      for (;;) {
+        const next = runsByRow.get(z2 + 1);
+        if (!next || !next.some(([a, b]) => a === x1 && b === x2)) break;
+        z2++;
+        used.add(`${z2}:${x1}:${x2}`);
+      }
+      rects.push([x1, cz, x2, z2]);
+    }
+  }
+  return rects;
+}
+
+/* The outline of a chunk set: the edges with nothing claimed on the far side.
+
+   Bordering the merged rectangles instead draws every seam between them, and
+   an irregular claim can never be one rectangle however hard the merging
+   works — rows of different widths have to split somewhere. So the fill comes
+   from rectangles and the outline is computed separately, which also means the
+   two can't disagree.
+
+   Unit edges are collected per side, then merged along their own axis, so a
+   straight run of boundary is one element rather than one per chunk. */
+function outlineSegments(cells) {
+  const set = new Set(cells.map(([x, z]) => `${x},${z}`));
+  const has = (x, z) => set.has(`${x},${z}`);
+
+  // Horizontal edges keyed by the grid line they sit on, vertical likewise.
+  const horizontal = new Map(); // line z -> set of chunk x
+  const vertical = new Map();   // line x -> set of chunk z
+  const add = (map, line, at) => {
+    if (!map.has(line)) map.set(line, new Set());
+    map.get(line).add(at);
+  };
+
+  for (const [x, z] of cells) {
+    if (!has(x, z - 1)) add(horizontal, z, x);      // top edge
+    if (!has(x, z + 1)) add(horizontal, z + 1, x);  // bottom edge
+    if (!has(x - 1, z)) add(vertical, x, z);        // left edge
+    if (!has(x + 1, z)) add(vertical, x + 1, z);    // right edge
+  }
+
+  // Consecutive positions on the same line become one segment.
+  const runs = (map) => {
+    const out = [];
+    for (const [line, positions] of map) {
+      const sorted = [...positions].sort((a, b) => a - b);
+      let start = sorted[0];
+      let prev = sorted[0];
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i] === prev + 1) { prev = sorted[i]; continue; }
+        out.push([line, start, prev]);
+        start = prev = sorted[i];
+      }
+      out.push([line, start, prev]);
+    }
+    return out;
+  };
+
+  return { horizontal: runs(horizontal), vertical: runs(vertical) };
+}
+
+// Everything a team claims in one dimension, as chunk cells.
+function claimCells(team, dim) {
+  const area = team[dim];
+  if (!area) return [];
+  const cells = [];
+  for (const [x1, z1, x2, z2] of area.rects ?? []) {
+    for (let cz = Math.min(z1, z2); cz <= Math.max(z1, z2); cz++) {
+      for (let cx = Math.min(x1, x2); cx <= Math.max(x1, x2); cx++) cells.push([cx, cz]);
+    }
+  }
+  for (const cell of area.chunks ?? []) cells.push(cell);
+  return cells;
+}
+
+function renderClaims() {
+  // The elements are about to be replaced; a card open against one of them
+  // would be stranded, since a removed element fires no pointerleave.
+  hideProfileCard();
+  claimLayer.replaceChildren();
+
+  for (const team of claimTeams) {
+    const cells = claimCells(team, dimension);
+    if (!cells.length) continue;
+
+    const hue = claimHue(team);
+    const label = team.handle ? `${team.name} · ${team.handle}` : team.name;
+
+    // Chunk coordinates are world blocks / 16, so back to blocks, then the
+    // dimension's own origin makes them map pixels.
+    const px = (cx) => cx * CHUNK - originX;
+    const pz = (cz) => cz * CHUNK - originZ;
+
+    // Fill: merged rectangles, no border of their own.
+    for (const [x1, z1, x2, z2] of mergeChunks(cells)) {
+      const el = document.createElement("div");
+      el.className = "claim";
+      el.style.setProperty("--h", hue);
+      el.style.left = `${px(x1)}px`;
+      el.style.top = `${pz(z1)}px`;
+      el.style.width = `${(x2 - x1 + 1) * CHUNK}px`;
+      el.style.height = `${(z2 - z1 + 1) * CHUNK}px`;
+      el.title = label;
+      // Only a claim with a handle can raise a card; the rest have a title.
+      if (team.handle) attachProfileCard(el, () => team.handle);
+      claimLayer.appendChild(el);
+    }
+
+    // Outline: only the edges where the claim actually ends.
+    const { horizontal, vertical } = outlineSegments(cells);
+    for (const [line, from, to] of horizontal) {
+      const el = document.createElement("div");
+      el.className = "claim-edge";
+      el.style.setProperty("--h", hue);
+      el.style.left = `${px(from)}px`;
+      el.style.top = `${pz(line)}px`;
+      el.style.width = `${(to - from + 1) * CHUNK}px`;
+      claimLayer.appendChild(el);
+    }
+    for (const [line, from, to] of vertical) {
+      const el = document.createElement("div");
+      el.className = "claim-edge is-vertical";
+      el.style.setProperty("--h", hue);
+      el.style.left = `${px(line)}px`;
+      el.style.top = `${pz(from)}px`;
+      el.style.height = `${(to - from + 1) * CHUNK}px`;
+      claimLayer.appendChild(el);
+    }
+  }
+
+  /* Repaint in the owner's own colour once their profile is known. Done after
+     drawing rather than before, so the overlay doesn't wait on the network,
+     and only for teams whose hue wasn't authored outright. */
+  for (const team of claimTeams) {
+    if (!team.handle || team.hue != null || claimHues.has(team.name)) continue;
+    fetchProfile(team.handle).then((profile) => {
+      if (profile?.color == null) return;
+      claimHues.set(team.name, profile.color);
+      renderClaims();
+    });
+  }
+}
+
+async function loadClaims() {
+  try {
+    const res = await fetch("/claims.json");
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    claimTeams = Array.isArray(data.teams) ? data.teams : [];
+  } catch (err) {
+    // An overlay that can't load is not worth breaking the map over.
+    console.error("Could not load claims:", err);
+    claimTeams = [];
+  }
+  renderClaims();
+}
+
+function setClaimsVisible(on) {
+  claimsOn = on;
+  claimLayer.hidden = !on;
+  claimsToggle.setAttribute("aria-pressed", String(on));
+  if (!on) hideProfileCard();
+  try {
+    localStorage.setItem("showClaims", on ? "1" : "0");
+  } catch {
+    /* storage disabled — the toggle just won't persist */
+  }
 }
 
 function renderPins(shots) {
@@ -1524,6 +1756,9 @@ function applyDimensionFilter({ keepOpen = true } = {}) {
   // defaults the column, but a cached response could still lack the field.
   shots = allShots.filter((s) => (s.dimension || "overworld") === dimension);
   renderPins(shots);
+  // Claims are per world too, and their positions depend on this world's
+  // origin, so they're redrawn on the same pass as the pins.
+  renderClaims();
 
   let i = keepOpen && openShot ? shots.findIndex((s) => s.id === openShot.id) : -1;
   if (i < 0) i = !keepOpen || shotIndex < 0 ? 0 : shotIndex;
@@ -1721,5 +1956,18 @@ Auth.init().then(() => {
   if (Auth.account) load();
 });
 
+claimsToggle.addEventListener("click", () => {
+  playSound("CLICK");
+  setClaimsVisible(!claimsOn);
+});
+
+// Default on; a stored "0" is the only thing that turns it off.
+try {
+  setClaimsVisible(localStorage.getItem("showClaims") !== "0");
+} catch {
+  setClaimsVisible(true);
+}
+
 start();
 load();
+loadClaims();
