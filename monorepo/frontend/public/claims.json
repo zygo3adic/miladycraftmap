@@ -8,13 +8,13 @@
   "claim raise that account's profile card on hover. It is deliberately not",
   "a Minecraft name, since nothing maps one to the other."
  ],
- "generated": "2026-09-07T06:29:04.363Z",
+ "generated": "2026-09-07T06:49:59.847Z",
  "teams": [
   {
-   "name": "The Ivory Tower",
+   "name": "goul",
    "color": "#980000",
    "hue": 0,
-   "handle": null,
+   "handle": "goul",
    "overworld": {
     "rects": [
      [
