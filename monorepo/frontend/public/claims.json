@@ -8,7 +8,7 @@
   "claim raise that account's profile card on hover. It is deliberately not",
   "a Minecraft name, since nothing maps one to the other."
  ],
- "generated": "2026-09-07T06:20:31.312Z",
+ "generated": "2026-09-07T06:26:18.548Z",
  "teams": [
   {
    "name": "The Ivory Tower",
@@ -990,7 +990,7 @@
    "chunks": 442
   },
   {
-   "name": "Claim 06",
+   "name": "GamblingAddict",
    "color": "#59a8ff",
    "hue": 211,
    "handle": null,
@@ -2528,10 +2528,10 @@
    "chunks": 291
   },
   {
-   "name": "coffeeweed",
+   "name": "coffeew",
    "color": "#ffc943",
    "hue": 43,
-   "handle": "coffeeweed",
+   "handle": "coffeew",
    "overworld": {
     "rects": [
      [
@@ -3091,7 +3091,7 @@
    "chunks": 217
   },
   {
-   "name": "GamblingAddict",
+   "name": "SatoshiC",
    "color": "#5974ff",
    "hue": 230,
    "handle": null,
