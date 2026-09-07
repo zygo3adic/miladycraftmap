@@ -927,9 +927,12 @@ function renderClaims() {
       el.style.top = `${pz(z1)}px`;
       el.style.width = `${(x2 - x1 + 1) * CHUNK}px`;
       el.style.height = `${(z2 - z1 + 1) * CHUNK}px`;
-      el.title = label;
-      // Only a claim with a handle can raise a card; the rest have a title.
+      /* Only one of the two, never both: the native tooltip would appear on
+         top of the profile card a moment later, saying strictly less than the
+         card already shows, and it can't be styled or positioned around it.
+         A claim with no account keeps the tooltip, since it's all there is. */
       if (team.handle) attachProfileCard(el, () => team.handle);
+      else el.title = label;
       claimLayer.appendChild(el);
     }
 
