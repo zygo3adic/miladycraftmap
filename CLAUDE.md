@@ -754,9 +754,25 @@ deliberately: a claim covers many chunks and would otherwise swallow every pin
 click inside it. Verify a change here with `elementFromPoint` over a claim's
 centre rather than by reading computed styles, which look correct either way.
 
-Hovering a claim raises the same `#profileCard` as a handle in the viewer,
-through the same `attachProfileCard` helper. A claim with no handle just
-carries its name in a `title`.
+**Every claim raises `#profileCard`, and none carries a `title`.** The two
+differ only in where the contents come from: a linked claim goes through
+`attachProfileCard`/`showProfileCard` and fetches the RemiliaNET profile, an
+unlinked one through `attachClaimCard`/`showClaimCard`, which fills the same
+element locally — `miladycraft.png` as the avatar, the claim's name, and
+`miladycrafter · N chunks` where the beetles line goes. Its hue is
+`--theme-h` rather than the claim's own colour, so it stays in one palette and
+follows a signed-in visitor's theme like every other surface.
+
+`showClaimCard` still bumps `profileToken`, even though it fetches nothing: a
+RemiliaNET request from an earlier hover may be in flight, and without
+invalidating it that response lands on top of the local card a moment later.
+
+No `title` on either, because the native tooltip appears *after* the card, on
+top of it, saying strictly less — and it can be neither styled nor positioned
+out of the way.
+
+Note the card can't be captured in a screenshot: `hideProfileCard` is bound to
+`resize`, which a capture triggers. Verify it through the DOM instead.
 
 ## In-game map (ComputerCraft)
 

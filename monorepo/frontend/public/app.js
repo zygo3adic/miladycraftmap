@@ -904,14 +904,6 @@ function renderClaims() {
     if (!cells.length) continue;
 
     const hue = claimHue(team);
-    /* A claim named after the account that holds it — the "~handle" rows in
-       owners.tsv — has name and handle identical, so showing both reads as
-       "beem · beem". Only a team name that differs from the handle earns the
-       second half. */
-    const label =
-      team.handle && team.handle !== team.name
-        ? `${team.name} · ${team.handle}`
-        : team.name;
 
     // Chunk coordinates are world blocks / 16, so back to blocks, then the
     // dimension's own origin makes them map pixels.
@@ -927,12 +919,13 @@ function renderClaims() {
       el.style.top = `${pz(z1)}px`;
       el.style.width = `${(x2 - x1 + 1) * CHUNK}px`;
       el.style.height = `${(z2 - z1 + 1) * CHUNK}px`;
-      /* Only one of the two, never both: the native tooltip would appear on
-         top of the profile card a moment later, saying strictly less than the
-         card already shows, and it can't be styled or positioned around it.
-         A claim with no account keeps the tooltip, since it's all there is. */
+      /* Every claim raises a card, and none carries a `title`: the native
+         tooltip appears a moment after the card, on top of it, saying
+         strictly less, and it can be neither styled nor positioned around it.
+         The difference is only where the card's contents come from — a
+         RemiliaNET profile, or the claim itself. */
       if (team.handle) attachProfileCard(el, () => team.handle);
-      else el.title = label;
+      else attachClaimCard(el, team);
       claimLayer.appendChild(el);
     }
 
@@ -1119,6 +1112,29 @@ async function showProfileCard(handle, anchor) {
   placeProfileCard(anchor);
 }
 
+/* The same card for a claim whose owner has no RemiliaNET account. Everything
+   in it is local — there is no profile to fetch and nothing to wait for — so
+   it fills the fields directly rather than going through showProfileCard.
+
+   `profileToken++` still matters: a RemiliaNET fetch from an earlier hover may
+   still be in flight, and without invalidating it that response would land on
+   top of this card a moment later.
+
+   The hue is the site's own rather than a per-claim colour. There's no account
+   colour to honour, and this way the card stays part of one palette — and
+   follows a signed-in visitor's theme like every other surface. */
+const CLAIM_PFP = "/miladycraft.png";
+
+function showClaimCard(team, anchor) {
+  profileToken++;
+  profileCard.style.setProperty("--h", "var(--theme-h)");
+  profileCardName.textContent = team.name;
+  profileCardStats.textContent =
+    `miladycrafter · ${(team.chunks ?? 0).toLocaleString()} chunks`;
+  setImgSrc(profileCardPfp, CLAIM_PFP);
+  placeProfileCard(anchor);
+}
+
 /* Mouse only, and after a beat. A card that appeared instantly would flash
    every time the pointer crossed a name on its way somewhere else, and the
    first appearance for a handle is a request. Touch fires pointerenter on a
@@ -1133,6 +1149,16 @@ function attachProfileCard(el, getHandle) {
   });
   el.addEventListener("pointerleave", hideProfileCard);
   el.addEventListener("blur", hideProfileCard);
+}
+
+// Same timing and same mouse-only rule, but the card is built locally.
+function attachClaimCard(el, team) {
+  el.addEventListener("pointerenter", (e) => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(() => showClaimCard(team, el), PROFILE_DELAY_MS);
+  });
+  el.addEventListener("pointerleave", hideProfileCard);
 }
 
 /* The position comes from a viewport rect that any scroll or resize
