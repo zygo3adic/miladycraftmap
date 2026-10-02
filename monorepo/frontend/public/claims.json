@@ -6,9 +6,12 @@
   "Coordinates are CHUNK coordinates (block / 16); rects are inclusive",
   "[cx1, cz1, cx2, cz2]. handle is a RemiliaNET handle and is what makes a",
   "claim raise that account's profile card on hover. It is deliberately not",
-  "a Minecraft name, since nothing maps one to the other."
+  "a Minecraft name, since nothing maps one to the other.",
+  "",
+  "A copy is written to backend/claims.json as well, which is what decides",
+  "whether a player's chosen base point is inside a claim they own."
  ],
- "generated": "2026-09-07T06:49:59.847Z",
+ "generated": "2026-10-02T23:41:52.572Z",
  "teams": [
   {
    "name": "goul",
@@ -4259,7 +4262,7 @@
    "chunks": 136
   },
   {
-   "name": "Claim 37",
+   "name": "icybera's Party",
    "color": "#988fff",
    "hue": 245,
    "handle": null,
@@ -4342,10 +4345,10 @@
    "chunks": 133
   },
   {
-   "name": "Claim 38",
+   "name": "a13",
    "color": "#9bff59",
    "hue": 96,
-   "handle": null,
+   "handle": "a13",
    "overworld": {
     "rects": [
      [
@@ -4419,7 +4422,7 @@
    "chunks": 118
   },
   {
-   "name": "Claim 39",
+   "name": "UwU<3",
    "color": "#ff1888",
    "hue": 331,
    "handle": null,
@@ -4490,7 +4493,7 @@
    "chunks": 118
   },
   {
-   "name": "Claim 40",
+   "name": "National Park",
    "color": "#ff596f",
    "hue": 352,
    "handle": null,
@@ -4631,7 +4634,7 @@
    "chunks": 107
   },
   {
-   "name": "Claim 43",
+   "name": "snoa",
    "color": "#5965ff",
    "hue": 236,
    "handle": null,
@@ -4713,7 +4716,7 @@
    "chunks": 96
   },
   {
-   "name": "Claim 45",
+   "name": "WegovyWizard",
    "color": "#59f4ff",
    "hue": 184,
    "handle": null,
@@ -4772,7 +4775,7 @@
    "chunks": 94
   },
   {
-   "name": "Claim 46",
+   "name": "Laneone",
    "color": "#7bff59",
    "hue": 108,
    "handle": null,
@@ -4789,7 +4792,7 @@
    "chunks": 84
   },
   {
-   "name": "Claim 47",
+   "name": "Almualem",
    "color": "#b459ff",
    "hue": 273,
    "handle": null,
@@ -4830,7 +4833,7 @@
    "chunks": 82
   },
   {
-   "name": "Claim 48",
+   "name": "gggeeee gooners",
    "color": "#59ffbf",
    "hue": 157,
    "handle": null,
@@ -4966,10 +4969,10 @@
    "chunks": 78
   },
   {
-   "name": "Claim 50",
+   "name": "dreamweaver",
    "color": "#df59ff",
    "hue": 288,
-   "handle": null,
+   "handle": "dreamweaver",
    "overworld": {
     "rects": [
      [
@@ -5348,7 +5351,7 @@
    "chunks": 40
   },
   {
-   "name": "Claim 58",
+   "name": "mak166",
    "color": "#cf9fff",
    "hue": 270,
    "handle": null,
@@ -5418,7 +5421,7 @@
    "chunks": 36
   },
   {
-   "name": "Claim 60",
+   "name": "StinkTown USA",
    "color": "#ffcc44",
    "hue": 44,
    "handle": null,
@@ -5546,7 +5549,7 @@
    "chunks": 31
   },
   {
-   "name": "Claim 64",
+   "name": "Nokcha75",
    "color": "#ff5985",
    "hue": 344,
    "handle": null,
@@ -5862,7 +5865,7 @@
    "chunks": 12
   },
   {
-   "name": "Claim 78",
+   "name": "Duck Gang",
    "color": "#ff5972",
    "hue": 351,
    "handle": null,
@@ -5896,7 +5899,7 @@
    "chunks": 9
   },
   {
-   "name": "Claim 80",
+   "name": "MichaelDragovic",
    "color": "#59ffc4",
    "hue": 159,
    "handle": null,

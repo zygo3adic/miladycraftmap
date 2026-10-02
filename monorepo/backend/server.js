@@ -212,6 +212,64 @@ await pool.query(`
   )
 `);
 
+/* Where a player says their base is, for remibooru profiles to point at.
+
+   Chosen by the player rather than derived from their claim: several people
+   hold chunks scattered right across the map, so the centre of what they own
+   is often open ocean. They know where their base is; we don't.
+
+   Keyed on `sub` for the same reason screenshots are — a handle can be
+   renamed, a subject id can't — with the handle denormalised so a lookup by
+   name needs no call to RemiliaNET. */
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS player_bases (
+    remilia_sub    TEXT        PRIMARY KEY,
+    remilia_handle TEXT        NOT NULL,
+    x              INTEGER     NOT NULL,
+    z              INTEGER     NOT NULL,
+    dimension      TEXT        NOT NULL DEFAULT 'overworld',
+    label          TEXT,
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  )
+`);
+
+// Lookups arrive as whatever case the profile URL used.
+await pool.query(`
+  CREATE INDEX IF NOT EXISTS player_bases_handle
+    ON player_bases (lower(remilia_handle))
+`);
+
+/* Claims, for deciding whether a base point sits inside one the player owns.
+
+   Read at boot from the copy make-claims.js writes here, and deliberately not
+   fetched from the frontend: that would make this service's startup depend on
+   the other one being up mid-deploy. Missing is not fatal — every base simply
+   comes back unverified, which is the honest answer when we can't check. */
+let claimsByHandle = new Map();
+
+try {
+  const raw = fs.readFileSync(new URL("./claims.json", import.meta.url), "utf8");
+  for (const team of JSON.parse(raw).teams ?? []) {
+    if (team.handle) claimsByHandle.set(team.handle.toLowerCase(), team);
+  }
+  console.log(`claims: ${claimsByHandle.size} linked to an account`);
+} catch (err) {
+  console.warn("claims.json unreadable, every base will report unverified:", err.message);
+}
+
+/* Verified means: this point is inside a chunk this account actually claims.
+   Computed on read rather than stored, so re-importing claims can never leave
+   a stale `true` behind — a player who unclaims their base stops being
+   verified the moment the next import lands. */
+function baseIsInOwnClaim(handle, x, z, dimension) {
+  const team = claimsByHandle.get((handle ?? "").toLowerCase());
+  const rects = team?.[dimension]?.rects;
+  if (!rects) return false;
+  const cx = Math.floor(x / 16);
+  const cz = Math.floor(z / 16);
+  return rects.some(([x1, z1, x2, z2]) => cx >= x1 && cx <= x2 && cz >= z1 && cz <= z2);
+}
+
 /* The stored extension decides the Content-Type this origin later serves the
    file with, so it must come from a type we accepted — never from the
    uploaded name. Both are client-controlled: a file named "x.html" declared
@@ -538,6 +596,127 @@ app.get("/auth/me", async (req, res) => {
   const account = await verifyAccount(req);
   if (!account) return res.status(401).json({ error: "Not signed in" });
   res.json(account);
+});
+
+const HANDLE_PARAM = /^[A-Za-z0-9_.-]{1,64}$/;
+const MAX_LABEL = 60;
+
+/* Minecraft's own limit, give or take: beyond ±30 million blocks the world
+   stops behaving. Worth bounding anyway, since these go straight into an
+   image crop and a very large number would just produce a blank one. */
+const WORLD_LIMIT = 30_000_000;
+
+const baseRow = (row) => ({
+  x: row.x,
+  z: row.z,
+  dimension: row.dimension,
+  label: row.label,
+  verified: baseIsInOwnClaim(row.remilia_handle, row.x, row.z, row.dimension),
+  updatedAt: row.updated_at,
+});
+
+/* A player sets their own base point. Authenticated, and the account comes
+   from the verified token rather than the body — the body says where, never
+   who. Upsert on `sub`, so setting it again moves it rather than erroring,
+   and the handle is refreshed each time in case they renamed. */
+app.put("/me/base", async (req, res) => {
+  const account = await verifyAccount(req);
+  if (!account) return res.status(401).json({ error: "Not signed in" });
+  if (!account.handle) return res.status(409).json({ error: "Account has no handle" });
+
+  const x = Number.parseInt(req.body?.x, 10);
+  const z = Number.parseInt(req.body?.z, 10);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) {
+    return res.status(400).json({ error: "x and z must be whole numbers" });
+  }
+  if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) {
+    return res.status(400).json({ error: "x and z are outside the world" });
+  }
+
+  // DIMENSIONS is declared further down, so this has to read it at request
+  // time rather than aliasing it up here, which would be a dead-zone error.
+  const dimensionRaw = (req.body?.dimension ?? "").toString().trim();
+  const dimension = DIMENSIONS.has(dimensionRaw) ? dimensionRaw : DEFAULT_DIMENSION;
+  const label = (req.body?.label ?? "").toString().trim().slice(0, MAX_LABEL) || null;
+
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO player_bases (remilia_sub, remilia_handle, x, z, dimension, label, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now())
+       ON CONFLICT (remilia_sub) DO UPDATE
+         SET remilia_handle = EXCLUDED.remilia_handle,
+             x = EXCLUDED.x, z = EXCLUDED.z,
+             dimension = EXCLUDED.dimension, label = EXCLUDED.label,
+             updated_at = now()
+       RETURNING *`,
+      [account.sub, account.handle, x, z, dimension, label],
+    );
+    res.json(baseRow(rows[0]));
+  } catch (err) {
+    console.error("PUT /me/base failed:", err);
+    res.status(500).json({ error: "Could not save that" });
+  }
+});
+
+app.delete("/me/base", async (req, res) => {
+  const account = await verifyAccount(req);
+  if (!account) return res.status(401).json({ error: "Not signed in" });
+  try {
+    await pool.query(`DELETE FROM player_bases WHERE remilia_sub = $1`, [account.sub]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("DELETE /me/base failed:", err);
+    res.status(500).json({ error: "Could not remove that" });
+  }
+});
+
+/* Everything a profile elsewhere needs about one player, in one call.
+
+   Public and unauthenticated on purpose: this exists so remibooru can render
+   a card, and requiring a token to read what the map already shows anyone
+   would buy nothing. It carries no private data — a base point the player
+   chose to publish, their claim, and counts.
+
+   A handle with nothing to show answers 200 with nulls rather than 404: the
+   caller asked a reasonable question about a real account, and "they have no
+   base set" is an answer, not a failure. */
+app.get("/players/:handle", async (req, res) => {
+  const handle = req.params.handle;
+  if (!HANDLE_PARAM.test(handle)) {
+    return res.status(400).json({ error: "Not a handle" });
+  }
+
+  try {
+    const [base, shots] = await Promise.all([
+      pool.query(
+        `SELECT * FROM player_bases WHERE lower(remilia_handle) = lower($1)`,
+        [handle],
+      ),
+      pool.query(
+        `SELECT id, filename, x, z, caption, dimension, created_at
+           FROM screenshots
+          WHERE lower(remilia_handle) = lower($1)
+          ORDER BY created_at DESC, id DESC`,
+        [handle],
+      ),
+    ]);
+
+    const team = claimsByHandle.get(handle.toLowerCase());
+    res.json({
+      handle: base.rows[0]?.remilia_handle ?? shots.rows[0]?.remilia_handle ?? handle,
+      base: base.rows[0] ? baseRow(base.rows[0]) : null,
+      claim: team
+        ? { name: team.name, color: team.color, chunks: team.chunks }
+        : null,
+      screenshots: {
+        count: shots.rows.length,
+        latest: shots.rows[0] ?? null,
+      },
+    });
+  } catch (err) {
+    console.error("GET /players/:handle failed:", err);
+    res.status(500).json({ error: "Could not load that" });
+  }
 });
 
 // Everything the map needs to place its markers.

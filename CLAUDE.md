@@ -774,6 +774,69 @@ out of the way.
 Note the card can't be captured in a screenshot: `hideProfileCard` is bound to
 `resize`, which a capture triggers. Verify it through the DOM instead.
 
+## Public API (for remibooru profiles)
+
+Three endpoints so another site can show where a player's base is:
+
+```
+GET /api/v1/players/:handle            JSON
+GET /api/v1/players/:handle/base.png   an image, for a bare <img> tag
+GET /api/v1/players/:handle/embed      a card, for an <iframe>
+```
+
+All three are public, unauthenticated and `Access-Control-Allow-Origin: *`.
+They expose a base point the player chose to publish, their claim and some
+counts — nothing the map doesn't already show anyone who opens it.
+
+**They live on the *frontend* service** (`frontend/api.js`), even though the
+data is the backend's, because the two halves of an answer are here:
+`claims.json` and the tile pyramid. The frontend fetches the player from the
+backend and merges. That also gives consumers one public origin — the custom
+domain — instead of needing to know about two services. `ORIGINS` in
+`frontend/server.js` is read once at module level and shared with the API, so
+the map and a cropped image can't disagree about where a world starts.
+
+**The player picks their own base point; it is not derived from their claim.**
+Several people hold chunks scattered right across the map — `goul` has 746 of
+them spread over 9200x10480 blocks — so the centre of what someone owns is
+frequently open ocean. `PUT /me/base` takes `{x, z, dimension, label}` from a
+signed-in account; the body says *where*, never *who*, which comes from the
+verified token.
+
+`verified` means the point sits inside a chunk that account actually claims.
+It is **computed on read, never stored**, so re-importing claims can't leave a
+stale `true` behind — someone who unclaims their base stops being verified at
+the next import. An unverified point is still served: free rein was the
+point, the flag just says whether we could corroborate it.
+
+The backend decides that from **`backend/claims.json`**, a copy
+`make-claims.js` writes alongside the frontend's. Both come from the one
+script so they can't drift. It's a committed copy rather than an HTTP fetch
+because the two deploy from separate roots and a fetch would make this
+service's startup depend on the other being up mid-deploy. Missing is not
+fatal: every base then reports unverified, which is the honest answer when it
+can't be checked.
+
+**The image endpoints answer 200 with a card, never 404.** A profile embeds
+these in an `<img>`, and a 404 renders as a broken image; "no base set" is a
+real answer to a real question. Same for an upstream failure.
+
+`?blocks=` sets how much world is covered (128–8192, default 512); the output
+is always 512px. The pyramid level is chosen from that span, so asking for
+4096 blocks reads level 3 rather than stitching 256 full-res tiles and
+discarding seven eighths of each. Tiles are stitched, cropped, then resized —
+`extract` has to run on a fresh `sharp` pipeline, since sharp fixes its order
+of operations and an extract in the same chain would pre-date the composite.
+Resizing uses `nearest` so blocks stay crisp.
+
+The claim is drawn **fill without stroke, plus a separate outline** from
+`outlineSegments()`, the same split and for the same reason as the live map:
+stroking each merged rectangle draws every seam between them. The two
+implementations are deliberate duplicates — one runs in the browser, one on
+the server — so a change to either should be made to both.
+
+`sharp` is now a frontend dependency as well as a backend one.
+
 ## In-game map (ComputerCraft)
 
 The Minecraft server runs a CC:Tweaked program that draws this same map on
@@ -957,10 +1020,24 @@ over describing it. They're on Windows; the repo is at `F:\monorepo`.
 
 ## Open
 
-- A collaborator has repo access to write an API for integrating with
-  **remibooru.com**. Nothing of it exists yet. The thing to hand them
-  alongside it is the note above about `/screenshots` and `/config.js`
-  having an in-game consumer, since neither is obvious from the frontend.
+- The remibooru integration now has an API (see *Public API*), but **no UI for
+  setting a base point**. `PUT /me/base` works; nothing on the map calls it
+  yet, so every base has to be set with a bearer token by hand until a "set my
+  base here" control exists. That's the next piece.
+- A collaborator has repo access for the **remibooru.com** side. The things to
+  hand them are the three `/api/v1/players/...` endpoints and the note above
+  about `/screenshots` and `/config.js` having an in-game consumer, since
+  neither is obvious from the frontend.
+- An **isometric** base render is feasible without any server access, which is
+  worth knowing because BlueMap isn't an option — it needs installing by
+  whoever runs the server, and the user doesn't. FTB Chunks' client cache
+  stores per-block terrain height in the **R channel of each region's
+  `data.png`** (values 1–103, mean neighbour delta 0.09 — smooth, which is
+  what a heightmap looks like and little else does), with `blocks.png` for
+  colour and `grass`/`foliage`/`water.png` for biome tint, across all 572
+  explored regions. Enough to render the chunky isometric view the user asked
+  about, offline, from files already on their machine. Coverage is whatever
+  that client has explored, and it's a snapshot rather than live.
 - No submission moderation beyond deletion. Anyone who can reach `POST
   /submit` can still add a pin — deleting is now possible (admin-token
   gated), and RemiliaNET sign-in exists but deliberately doesn't gate posting,
@@ -968,10 +1045,9 @@ over describing it. They're on Windows; the repo is at `F:\monorepo`.
   an upload review step before sharing the URL widely. Requiring an account to
   post is now *possible*, and would be a real change in what the site is, so
   it's the user's call rather than a quiet fix.
-- Claimed-chunk overlays are still unbuilt. They need a data export from
-  whatever claim plugin the server runs — not yet decided — and would render
-  as a 16-map-pixel grid using the same coordinate conversion as pins. The
-  claimer-to-profile link falls out of the sign-in work for free.
+- Claim owners are still partly unknown: 50 of 91 named, 16 linked to an
+  account. The rest are `Claim NN` placeholders in `claims-source/owners.tsv`,
+  and the tail is mostly single-chunk claims.
 - Likes have no feed, sort or leaderboard. `GET /screenshots` returns a count
   and a `liked` flag per row and nothing reads them anywhere but the viewer,
   so "most liked" would be a frontend sort today and a query change if the
