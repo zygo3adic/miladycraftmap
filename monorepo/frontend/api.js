@@ -391,9 +391,28 @@ export function mountApi(app, { publicDir, apiUrl, origins, themeHue = 227 }) {
 
     const site = siteOrigin(req);
     const base = player.base;
+
+    /* The backend answers with a bare filename, which is useless to anyone who
+       doesn't already know where uploads live. Resolve it here, where the API
+       address is known, so a consumer can render the screenshot from the
+       response alone. The thumbnail is the one to use in a profile card: it's
+       a few KB against a few MB. */
+    const latest = player.screenshots?.latest;
+    const screenshots = {
+      ...player.screenshots,
+      latest: latest && apiUrl
+        ? {
+            ...latest,
+            url: `${apiUrl}/uploads/${encodeURIComponent(latest.filename)}`,
+            thumbUrl: `${apiUrl}/thumbs/${encodeURIComponent(latest.filename)}`,
+          }
+        : latest ?? null,
+    };
+
     res.setHeader("Cache-Control", "public, max-age=60");
     res.json({
       ...player,
+      screenshots,
       links: {
         profile: `https://www.remilia.net/~${encodeURIComponent(player.handle)}`,
         image: `${site}/api/v1/players/${encodeURIComponent(handle)}/base.png`,

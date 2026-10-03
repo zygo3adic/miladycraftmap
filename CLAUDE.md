@@ -776,6 +776,11 @@ Note the card can't be captured in a screenshot: `hideProfileCard` is bound to
 
 ## Public API (for remibooru profiles)
 
+**`API.md` at the repo root is the consumer-facing reference** — that's what
+goes to whoever is building the remibooru side. Keep it in step with any
+change to a response shape; it documents the contract, this section documents
+why the contract is what it is.
+
 Three endpoints so another site can show where a player's base is:
 
 ```
