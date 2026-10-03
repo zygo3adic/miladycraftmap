@@ -952,13 +952,57 @@ three or the map redraws through the wrong sixteen colours.
 Worse, that monitor can also come back with the *client* stuck on the
 frame it last rendered while the server-side terminal is perfectly up to
 date. Writing to it then changes nothing anybody can see, and the program
-cannot tell: `getSize` answers, `blit` succeeds, and the picture never
-moves. `ServerMonitor.rebuild()` is what makes CC re-send a terminal in
-full, and `setTextScale` is the only thing that reaches it from Lua —
-but it returns early when the value is unchanged, so re-applying 0.5 over
-0.5 does nothing at all. `forceRefresh` in `map.lua` bounces the scale to
-1 and back for exactly this reason, rate limited because each bounce
-fires its own `monitor_resize`.
+cannot tell from inside: `getSize` answers, `blit` succeeds, every refresh
+marks the terminal dirty, and the picture never moves.
+
+**That one is an upstream bug and cannot be fixed from Lua.** It is worth
+knowing which of the three well-known workarounds apply here, because two
+of them do not:
+
+- *"Use a chunk loader"* is the usual answer online, and it is aimed at
+  [#1146](https://github.com/cc-tweaked/CC-Tweaked/issues/1146) — monitors
+  going blank after a chunk unload. That was **fixed in CC:Tweaked 1.110**
+  and the server runs 1.120.0, so it is already handled. Force-loading is
+  still worth doing so the computer never has to reboot at all, but it is
+  not the cure for a frozen picture.
+- *"Redraw in a loop every second"*
+  ([#1737](https://github.com/cc-tweaked/CC-Tweaked/issues/1737)) fixes the
+  usual shape of CC program — draw once at boot, then idle — which sends
+  nothing at all after a reload. `map.lua` already redraws every two
+  seconds, and `Terminal.blit` calls `setChanged()` unconditionally with no
+  comparison against what is already there, so the updates are being sent
+  regardless. Same symptom, different failure.
+- *"Break and replace the monitor block"* does work, and #1146 is precise
+  about which one: it has to be the block the computer is actually
+  connected to. That is the recovery when it happens, not a prevention.
+
+The real suspect is the **TBO renderer**.
+[#1560](https://github.com/cc-tweaked/CC-Tweaked/issues/1560) is this
+symptom exactly — server only, freeze on logout or teleport near the
+monitor, program running normally — and is open as *cannot reproduce*; its
+reporter ran Rubidium + Oculus, where this pack runs their successors
+Embeddium + Iris.
+[#1140](https://github.com/cc-tweaked/CC-Tweaked/issues/1140) is the same
+pairing, closed *wontfix*, traced into `MonitorTextureBufferShader.java`.
+`monitor_renderer` defaults to `BEST`, whose fallback is a **GPU
+capability check only** — there is no mod detection in
+`MonitorBlockEntityRenderer`, so TBO is chosen even with a Sodium-family
+mod installed that breaks it. Setting `monitor_renderer = "VBO"` in
+`computercraft-client.toml` is the fix the
+[CC wiki](https://github.com/cc-tweaked/CC-Tweaked/wiki/Monitor-renderers)
+and shaderLABS both point at; VBO is slower and compatible with
+everything. It is a **per-client** setting, so it belongs in the packwiz
+overrides rather than one person's instance.
+
+`forceRefresh` in `map.lua` is still worth keeping and does what it says —
+`ServerMonitor.rebuild()` is what makes CC re-send a terminal in full,
+`setTextScale` is the only thing reaching it from Lua, and it returns
+early when the value is unchanged, so re-applying 0.5 over 0.5 does
+nothing and the scale has to be bounced to 1 and back (rate limited,
+since each bounce fires its own `monitor_resize`). That covers a stale
+*server* terminal. It cannot do anything about a client that has stopped
+reading the terminal, so don't reach for another Lua change when the
+picture freezes — check `F3`+`A` and the renderer setting first.
 
 The other programs in that folder (`shop.lua`, `reactor.lua`,
 `pinfeed.lua`, `survey.lua`) are server toys and touch nothing here except
