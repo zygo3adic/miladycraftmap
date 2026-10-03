@@ -28,6 +28,16 @@ const TILE = 256;
 
 const HANDLE = /^[A-Za-z0-9_.-]{1,64}$/;
 
+/* The site's own face, as a TTF rather than the woff2 the page loads: Pango
+   reads TTF/OTF, not woff2. Kept outside public/ because it is only ever used
+   server-side — the browser still gets the woff2. */
+const FONT_FILE = path.join(import.meta.dirname, "fonts", "RemiliaMincho-Regular.ttf");
+/* The family name inside the file, which is what Pango matches on — note the
+   space. The CSS name (RemiliaMincho, from the @font-face) is a different
+   string and would silently fail to match, falling back to the tofu this is
+   meant to fix. */
+const FONT_FAMILY = "Remilia Mincho";
+
 // Which pyramid draws which world. Day for the overworld: a profile card is
 // not the place for the night render.
 const LAYER_FOR_DIMENSION = {
@@ -166,23 +176,76 @@ export function mountApi(app, { publicDir, apiUrl, origins, themeHue = 227 }) {
     return figure;
   }
 
+  /* Text is rendered through sharp's own text input with an explicit
+     `fontfile`, NOT as <text> in the SVG.
+
+     The container has no fonts installed, so an SVG asking for "Georgia,
+     serif" — or any family name — resolves to nothing and draws a row of tofu
+     boxes. It looked right in development only because the machine had the
+     font. Pointing sharp at a file skips fontconfig altogether, and the file
+     is the site's own face, converted from the woff2 the page already uses. */
+  /* Pango wants #rrggbb — an hsl() string throws, and the throw is invisible
+     because the caller degrades to a card with no caption. Everything else
+     here is expressed in the site's hue, so convert rather than hardcode. */
+  function hslHex(h, s, l) {
+    const sat = s / 100;
+    const lum = l / 100;
+    const a = sat * Math.min(lum, 1 - lum);
+    const f = (n) => {
+      const k = (n + h / 30) % 12;
+      const v = lum - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+      return Math.round(v * 255).toString(16).padStart(2, "0");
+    };
+    return `#${f(0)}${f(8)}${f(4)}`;
+  }
+
+  /* Returns the rendered text and its size: sharp shrink-wraps the image to
+     the text, so `align` does nothing here and the caller has to centre it
+     from the measured width. */
+  async function textImage(str, { size, colour }) {
+    if (!str) return null;
+    const markup = String(str).replace(/[&<>]/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    try {
+      const buffer = await sharp({
+        text: {
+          text: `<span foreground="${colour}">${markup}</span>`,
+          font: `${FONT_FAMILY} ${size}`,
+          fontfile: FONT_FILE,
+          width: OUT_PX - 48,
+          rgba: true,
+        },
+      }).png().toBuffer();
+      const { width, height } = await sharp(buffer).metadata();
+      return { buffer, width, height };
+    } catch (err) {
+      console.error("text render failed:", err.message);
+      return null; // a card with no caption still beats no card
+    }
+  }
+
   async function placeholder(title, subtitle) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${OUT_PX}" height="${OUT_PX}">
       <rect width="100%" height="100%" fill="hsl(${themeHue},80%,95%)"/>
       <rect x="8" y="8" width="${OUT_PX - 16}" height="${OUT_PX - 16}" rx="12"
             fill="hsl(${themeHue},70%,89%)" stroke="hsl(${themeHue},50%,75%)" stroke-width="3"/>
-      <text x="50%" y="${OUT_PX - 78}" text-anchor="middle" font-family="Georgia,serif"
-            font-size="30" fill="hsl(${themeHue},35%,18%)">${esc(title)}</text>
-      <text x="50%" y="${OUT_PX - 46}" text-anchor="middle" font-family="Georgia,serif"
-            font-size="18" fill="hsl(${themeHue},25%,40%)">${esc(subtitle)}</text>
     </svg>`;
 
-    const art = await noBaseFigure();
+    const [art, head, sub] = await Promise.all([
+      noBaseFigure(),
+      textImage(title, { size: 26, colour: hslHex(themeHue, 35, 18) }),
+      textImage(subtitle, { size: 15, colour: hslHex(themeHue, 25, 40) }),
+    ]);
+
+    const layers = [];
+    if (art) layers.push({ input: art, left: (OUT_PX - 300) / 2, top: 44 });
+    const centred = (t, top) =>
+      ({ input: t.buffer, left: Math.round((OUT_PX - t.width) / 2), top });
+    if (head) layers.push(centred(head, OUT_PX - 112));
+    if (sub) layers.push(centred(sub, OUT_PX - 66));
+
     const card = sharp(Buffer.from(svg));
-    return (art
-      ? card.composite([{ input: art, left: (OUT_PX - 300) / 2, top: 50 }])
-      : card
-    ).png().toBuffer();
+    return (layers.length ? card.composite(layers) : card).png().toBuffer();
   }
 
   /* Crop the pyramid around a point.

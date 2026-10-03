@@ -824,6 +824,17 @@ real answer to a real question. Same for an upstream failure. That card uses
 reference a local file, and inlining 56KB of base64 on every miss is wasteful
 when sharp can overlay it. It's decoded once and kept.
 
+**Text in a generated image must go through sharp's `text` input with an
+explicit `fontfile`, never `<text>` in the SVG.** The container has no fonts
+installed, so an SVG asking for any family at all draws a row of tofu boxes —
+and it looks perfect in development, because the development machine has
+fonts. `frontend/fonts/RemiliaMincho-Regular.ttf` is the site's own face
+converted from the woff2 the page loads (Pango reads TTF/OTF, not woff2), kept
+outside `public/` since only the server uses it. Two traps inside that:
+Pango's `foreground` wants `#rrggbb` and throws on an `hsl()` string, and
+sharp shrink-wraps the text image to the text, so `align` does nothing and
+centring has to come from the measured width.
+
 **Setting a base is `#baseBtn`, in the account box**, so it appears only when
 signed in and disappears on sign-out along with the marker — a base belongs to
 an account, and leaving the last person's on screen would be wrong. It arms
