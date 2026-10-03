@@ -58,6 +58,10 @@
     <button id="signInBtn" type="button" class="ghost" hidden>Sign in</button>
     <span id="account" hidden>
       <a id="accountLink" class="account-handle" target="_blank" rel="noopener noreferrer"></a>
+      <!-- Publishes a point for this account's RemiliaNET profile to show.
+           Arms the same map-click pick the upload form uses. -->
+      <button id="baseBtn" type="button" class="ghost" hidden
+              aria-pressed="false">Set my base here</button>
       <button id="signOutBtn" type="button" class="ghost">Sign out</button>
     </span>
 
@@ -89,6 +93,9 @@
                  above them it would swallow every pin click inside it. -->
             <div id="claims"></div>
             <div id="pins"></div>
+            <!-- Where you told the site your base is. Yours only, and only in
+                 the world it's in; everyone else's lives on their profile. -->
+            <div id="baseMarker" hidden></div>
             <div id="ghost" hidden aria-hidden="true"></div>
           </div>
 

@@ -142,20 +142,47 @@ export function mountApi(app, { publicDir, apiUrl, origins, themeHue = 227 }) {
 
   // ---- image -----------------------------------------------------------
 
-  /* A flat card for "no base set" and for anything that went wrong. Returned
-     with 200 on purpose: it is a real answer to a real question, and a 404
-     would render as a broken image in a profile. */
+  /* A card for "no base set" and for anything that went wrong. Returned with
+     200 on purpose: it is a real answer to a real question, and a 404 would
+     render as a broken image in a profile.
+
+     The figure is composited rather than embedded in the SVG, because
+     referencing a local file from inside SVG markup is blocked, and inlining
+     56KB of base64 on every miss is wasteful when sharp can just overlay it.
+     Decoded once and kept, since every placeholder uses the same one. */
+  let figure = null;
+  async function noBaseFigure() {
+    if (figure === undefined) return null;
+    if (figure) return figure;
+    try {
+      figure = await sharp(path.join(publicDir, "no-base.gif"))
+        .resize(300, 300, { fit: "inside" })
+        .png()
+        .toBuffer();
+    } catch {
+      figure = undefined; // missing art shouldn't cost us the card
+      return null;
+    }
+    return figure;
+  }
+
   async function placeholder(title, subtitle) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${OUT_PX}" height="${OUT_PX}">
       <rect width="100%" height="100%" fill="hsl(${themeHue},80%,95%)"/>
       <rect x="8" y="8" width="${OUT_PX - 16}" height="${OUT_PX - 16}" rx="12"
             fill="hsl(${themeHue},70%,89%)" stroke="hsl(${themeHue},50%,75%)" stroke-width="3"/>
-      <text x="50%" y="47%" text-anchor="middle" font-family="Georgia,serif" font-size="30"
-            fill="hsl(${themeHue},35%,18%)">${esc(title)}</text>
-      <text x="50%" y="57%" text-anchor="middle" font-family="Georgia,serif" font-size="18"
-            fill="hsl(${themeHue},25%,40%)">${esc(subtitle)}</text>
+      <text x="50%" y="${OUT_PX - 78}" text-anchor="middle" font-family="Georgia,serif"
+            font-size="30" fill="hsl(${themeHue},35%,18%)">${esc(title)}</text>
+      <text x="50%" y="${OUT_PX - 46}" text-anchor="middle" font-family="Georgia,serif"
+            font-size="18" fill="hsl(${themeHue},25%,40%)">${esc(subtitle)}</text>
     </svg>`;
-    return sharp(Buffer.from(svg)).png().toBuffer();
+
+    const art = await noBaseFigure();
+    const card = sharp(Buffer.from(svg));
+    return (art
+      ? card.composite([{ input: art, left: (OUT_PX - 300) / 2, top: 50 }])
+      : card
+    ).png().toBuffer();
   }
 
   /* Crop the pyramid around a point.

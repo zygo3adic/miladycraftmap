@@ -819,7 +819,25 @@ can't be checked.
 
 **The image endpoints answer 200 with a card, never 404.** A profile embeds
 these in an `<img>`, and a 404 renders as a broken image; "no base set" is a
-real answer to a real question. Same for an upstream failure.
+real answer to a real question. Same for an upstream failure. That card uses
+`no-base.gif`, composited rather than embedded in the SVG — SVG can't
+reference a local file, and inlining 56KB of base64 on every miss is wasteful
+when sharp can overlay it. It's decoded once and kept.
+
+**Setting a base is `#baseBtn`, in the account box**, so it appears only when
+signed in and disappears on sign-out along with the marker — a base belongs to
+an account, and leaving the last person's on screen would be wrong. It arms
+the same map-click pick the upload form uses, which is why `setPicking` now
+takes a **purpose**: two flows wait for a map click, and without it the click
+lands in whichever was written first. `#baseMarker` shows where it is, only in
+the world it's in, sized in map pixels so it scales with the terrain like a
+pin, and `pointer-events: none` since it marks a point rather than offering
+anything to click.
+
+`verified` on the button ("Base set ✓") is reported from the response, never
+guessed from the click — the backend owns the claim data, so it owns that
+answer. There is no UI for `DELETE /me/base`; moving the base is the common
+case and removing it isn't.
 
 `?blocks=` sets how much world is covered (128–8192, default 512); the output
 is always 512px. The pyramid level is chosen from that span, so asking for
@@ -1020,10 +1038,6 @@ over describing it. They're on Windows; the repo is at `F:\monorepo`.
 
 ## Open
 
-- The remibooru integration now has an API (see *Public API*), but **no UI for
-  setting a base point**. `PUT /me/base` works; nothing on the map calls it
-  yet, so every base has to be set with a bearer token by hand until a "set my
-  base here" control exists. That's the next piece.
 - A collaborator has repo access for the **remibooru.com** side. The things to
   hand them are the three `/api/v1/players/...` endpoints and the note above
   about `/screenshots` and `/config.js` having an in-game consumer, since

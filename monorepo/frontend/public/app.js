@@ -76,6 +76,8 @@ const formAccount = document.getElementById("formAccount");
 
 const signInBtn = document.getElementById("signInBtn");
 const accountBox = document.getElementById("account");
+const baseBtn = document.getElementById("baseBtn");
+const baseMarker = document.getElementById("baseMarker");
 const accountLink = document.getElementById("accountLink");
 const signOutBtn = document.getElementById("signOutBtn");
 
@@ -83,6 +85,8 @@ let scale = 1;
 let panX = 0;
 let panY = 0;
 let picking = false;
+let pickFor = null;   // "upload" or "base" — which flow the next map click feeds
+let myBase = null;    // this account's published base point, if it has one
 let openPin = null;
 let openShot = null;
 let allShots = [];    // newest submission first, straight from the API
@@ -564,9 +568,13 @@ stage.addEventListener("pointerup", (e) => {
   // A click, not a drag.
   if (wasPickTap) {
     const [wx, wz] = screenToWorld(e.clientX, e.clientY);
-    fx.value = wx;
-    fz.value = wz;
+    const purpose = pickFor;
     setPicking(false);
+    if (purpose === "base") saveMyBase(wx, wz);
+    else {
+      fx.value = wx;
+      fz.value = wz;
+    }
     return;
   }
 
@@ -1509,6 +1517,9 @@ function renderAccount() {
   // whether it counts as liked at all.
   if (openShot) renderLike(openShot);
   applyAccountTheme();
+  // A base belongs to an account, so signing out has to drop it rather than
+  // leave the previous person's marker on the map.
+  loadMyBase();
 }
 
 /* The whole palette is generated from one number, so signing in can simply
@@ -1574,13 +1585,94 @@ signOutBtn.addEventListener("click", () => {
 
 /* ---- submission ------------------------------------------------------ */
 
-function setPicking(on) {
+/* Two different things can be waiting for a map click — filling in an upload's
+   coordinates, and setting your own base — so arming it has to say which, or
+   the click lands in whichever flow happens to be written first. */
+function setPicking(on, purpose = "upload") {
   picking = on;
+  pickFor = on ? purpose : null;
   stage.classList.toggle("picking", on);
-  pickBtn.setAttribute("aria-pressed", String(on));
-  pickBtn.textContent = on ? "Click the map…" : "Pick location on map";
+
+  pickBtn.setAttribute("aria-pressed", String(on && purpose === "upload"));
+  pickBtn.textContent =
+    on && purpose === "upload" ? "Click the map…" : "Pick location on map";
+
+  baseBtn.setAttribute("aria-pressed", String(on && purpose === "base"));
+  baseBtn.textContent =
+    on && purpose === "base" ? "Click the map…" : baseLabel();
+
   if (!on) ghost.hidden = true;
 }
+
+/* ---- your base ----------------------------------------------------------
+   The point a player publishes for their RemiliaNET profile to point at.
+   Chosen rather than derived: plenty of people hold chunks scattered across
+   the whole map, so the centre of what they own is often open ocean.      */
+
+const baseLabel = () => (myBase ? "Move my base" : "Set my base here");
+
+function renderMyBase() {
+  baseBtn.hidden = !Auth.account;
+  if (!picking) baseBtn.textContent = baseLabel();
+
+  // Only draw it in the world it's actually in — the coordinates mean
+  // something else in the other two.
+  const here = myBase && myBase.dimension === dimension;
+  baseMarker.hidden = !here;
+  if (!here) return;
+
+  const [mx, my] = worldToMap(myBase.x, myBase.z);
+  baseMarker.style.left = `${mx}px`;
+  baseMarker.style.top = `${my}px`;
+  baseMarker.title = `Your base — ${myBase.x}, ${myBase.z}`;
+}
+
+async function loadMyBase() {
+  myBase = null;
+  if (Auth.account?.handle) {
+    try {
+      const res = await fetch(`${API}/players/${encodeURIComponent(Auth.account.handle)}`);
+      if (res.ok) myBase = (await res.json()).base;
+    } catch {
+      /* the map is still perfectly usable without it */
+    }
+  }
+  renderMyBase();
+}
+
+async function saveMyBase(x, z) {
+  if (!Auth.account) return;
+  baseBtn.disabled = true;
+  baseBtn.textContent = "Saving…";
+  try {
+    const token = await Auth.token();
+    const res = await fetch(`${API}/me/base`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ x, z, dimension }),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    myBase = await res.json();
+    playSound("SUCCESS");
+    renderMyBase();
+    // `verified` is the backend's answer, not ours — it owns the claim data —
+    // so this reports what came back rather than guessing from the click.
+    baseBtn.textContent = myBase.verified ? "Base set ✓" : "Base set";
+    setTimeout(() => { if (!picking) baseBtn.textContent = baseLabel(); }, 2000);
+  } catch (err) {
+    console.error("Could not save your base:", err);
+    playSound("ERROR");
+    baseBtn.textContent = "Couldn't save";
+    setTimeout(() => { if (!picking) baseBtn.textContent = baseLabel(); }, 2000);
+  } finally {
+    baseBtn.disabled = false;
+  }
+}
+
+baseBtn.addEventListener("click", () => {
+  playSound("CLICK");
+  setPicking(!(picking && pickFor === "base"), "base");
+});
 
 /* Offers only worlds that actually have a map, so a screenshot can't be filed
    somewhere it would be invisible. Defaults to whichever world is on screen —
@@ -1790,6 +1882,7 @@ function applyDimensionFilter({ keepOpen = true } = {}) {
   // Claims are per world too, and their positions depend on this world's
   // origin, so they're redrawn on the same pass as the pins.
   renderClaims();
+  renderMyBase();
 
   let i = keepOpen && openShot ? shots.findIndex((s) => s.id === openShot.id) : -1;
   if (i < 0) i = !keepOpen || shotIndex < 0 ? 0 : shotIndex;
