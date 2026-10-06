@@ -49,7 +49,9 @@ app.get("/health", (req, res) => res.json({ ok: true }));
 // lifetime. The app shell is small and must not outlive a deploy — cached
 // HTML/JS meant a push could take an hour to reach anyone who'd already
 // visited, and made local changes look like they hadn't applied.
-const CACHED_DIRS = new Set(["tiles", "fonts"]);
+// `button` holds the link-back GIFs, which other sites hotlink — no-store
+// there would cost a download on every view of every page carrying one.
+const CACHED_DIRS = new Set(["tiles", "fonts", "button"]);
 const isCacheable = (filePath) =>
   CACHED_DIRS.has(path.relative(PUBLIC_DIR, filePath).split(path.sep)[0]);
 
