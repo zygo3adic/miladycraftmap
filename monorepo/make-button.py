@@ -2,8 +2,8 @@
 
     python make-button.py
 
-Writes frontend/public/button/miladycraft-88x31.gif and
-miladycraft-468x60.gif. The backgrounds are cut from the real level-4 tiles,
+Writes frontend/public/button/miladycraft-88x31.gif, miladycraft-468x60.gif
+and miladycraft-600x90.gif (sized for a remibooru profile link). The backgrounds are cut from the real level-4 tiles,
 so rerun this if the map is re-rendered.
 """
 
@@ -53,7 +53,7 @@ def text_width(s):
     return len(s) * 6 - 1
 
 
-def draw_text(img, x, y, s, ramp):
+def draw_text(img, x, y, s, ramp, scale=1):
     """Bitmap text with a per-row gradient and a 1px black outline."""
     px = img.load()
     w, h = img.size
@@ -63,7 +63,10 @@ def draw_text(img, x, y, s, ramp):
         for gy, row in enumerate(g):
             for gx, bit in enumerate(row):
                 if bit == "1":
-                    cells.append((x + i * 6 + gx, y + gy, gy))
+                    for sx in range(scale):
+                        for sy in range(scale):
+                            cells.append((x + (i * 6 + gx) * scale + sx,
+                                          y + gy * scale + sy, gy))
     for cx, cy, _ in cells:
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1, 2):
@@ -235,6 +238,60 @@ def banner_468x60(world, logo):
     save_gif(frames, durations, os.path.join(OUT, "miladycraft-468x60.gif"))
 
 
+def banner_600x90(world, logo):
+    """The 468x60 banner re-laid at exactly 15% height, the shortest sign a
+    remibooru profile link allows -- 468x60 is wider than that and got its
+    right edge cropped off."""
+    W, H, N = 600, 90, 40
+    font = ImageFont.truetype(FONT_TTF, 46)
+    small = ImageFont.truetype(FONT_TTF, 18)
+    icon = logo.resize((72, 72), Image.Resampling.NEAREST)
+    ticker = "  ★ screenshots pinned where they were taken ★ overworld · nether · end ★ claims ★"
+    tick_w = int(small.getlength(ticker))
+    base = darken(world.crop((60, 290, 60 + W, 290 + H)), 0.5)
+    title = "MiladyCraft"
+    tx, ty = 94, 2
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).text((tx, ty), title, font=font, fill=255)
+    grad = Image.new("RGB", (W, H))
+    gd = ImageDraw.Draw(grad)
+    for y in range(H):
+        gd.line([(0, y), (W, y)], fill=GOLD[min(6, max(0, (y - 12) * 7 // 40))])
+    frames, durations = [], []
+    for i in range(N):
+        f = base.copy()
+        d = ImageDraw.Draw(f)
+        f.paste(icon, (10, 9), icon)
+
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (2, 2), (3, 3)):
+            d.text((tx + dx, ty + dy), title, font=font, fill=BLACK)
+        f.paste(grad, (0, 0), mask)
+
+        bar_x, bar_y = 94, 61
+        bar = Image.new("RGB", (W - bar_x - 10, 21), (20, 0, 30))
+        bd = ImageDraw.Draw(bar)
+        shift = (i * tick_w // N)
+        for k in (0, 1, 2):
+            bd.text((k * tick_w - shift, 0), ticker, font=small, fill=(255, 180, 230))
+        f.paste(bar, (bar_x, bar_y))
+        d.rectangle([bar_x - 1, bar_y - 1, W - 10, bar_y + 21], outline=(255, 160, 225))
+
+        btn = "ENTER >" if (i // 5) % 2 else "ENTER  "
+        bw = text_width(btn) * 2 + 18
+        bx, by = W - bw - 14, 15
+        d.rectangle([bx, by, bx + bw, by + 26], fill=(200, 40, 40))
+        bevel_rect(d, bx, by, bx + bw, by + 26)
+        draw_text(f, bx + 9, by + 6, btn, GOLD, scale=2)
+
+        sparkle(f, 78, 12, [0, 1, 2, 3, 2, 1][i % 6])
+        sparkle(f, 380, 14, [2, 1, 0, 0, 1, 2, 3, 3][i % 8])
+        sparkle(f, 440, 48, [0, 0, 1, 2, 3, 2, 1, 0][i % 8])
+        bevel(f)
+        frames.append(f)
+        durations.append(80)
+    save_gif(frames, durations, os.path.join(OUT, "miladycraft-600x90.gif"))
+
+
 def bevel_rect(d, x0, y0, x1, y1):
     d.rectangle([x0, y0, x1, y1], outline=BLACK)
     d.line([(x0 + 1, y0 + 1), (x1 - 1, y0 + 1)], fill=(255, 140, 140))
@@ -249,3 +306,4 @@ if __name__ == "__main__":
     logo = Image.open(os.path.join(PUBLIC, "miladycraft.png")).convert("RGBA")
     button_88x31(world, logo)
     banner_468x60(world, logo)
+    banner_600x90(world, logo)

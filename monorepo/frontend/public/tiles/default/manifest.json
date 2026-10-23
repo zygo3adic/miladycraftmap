@@ -1,58 +1,58 @@
 {
   "tileSize": 256,
   "levels": 7,
-  "width": 11360,
-  "height": 11360,
+  "width": 12288,
+  "height": 12288,
   "levelInfo": [
     {
       "level": 0,
-      "cols": 45,
-      "rows": 45,
-      "width": 11360,
-      "height": 11360
+      "cols": 48,
+      "rows": 48,
+      "width": 12288,
+      "height": 12288
     },
     {
       "level": 1,
-      "cols": 23,
-      "rows": 23,
-      "width": 5680,
-      "height": 5680
+      "cols": 24,
+      "rows": 24,
+      "width": 6144,
+      "height": 6144
     },
     {
       "level": 2,
       "cols": 12,
       "rows": 12,
-      "width": 2840,
-      "height": 2840
+      "width": 3072,
+      "height": 3072
     },
     {
       "level": 3,
       "cols": 6,
       "rows": 6,
-      "width": 1420,
-      "height": 1420
+      "width": 1536,
+      "height": 1536
     },
     {
       "level": 4,
       "cols": 3,
       "rows": 3,
-      "width": 710,
-      "height": 710
+      "width": 768,
+      "height": 768
     },
     {
       "level": 5,
       "cols": 2,
       "rows": 2,
-      "width": 355,
-      "height": 355
+      "width": 384,
+      "height": 384
     },
     {
       "level": 6,
       "cols": 1,
       "rows": 1,
-      "width": 177,
-      "height": 177
+      "width": 192,
+      "height": 192
     }
   ],
-  "totalTiles": 2748
+  "totalTiles": 3074
 }

@@ -1,23 +1,23 @@
 {
   "dimension": "overworld",
-  "sourceWidth": 11360,
-  "sourceHeight": 11360,
+  "sourceWidth": 12288,
+  "sourceHeight": 12288,
   "tileWidth": 96,
   "tileHeight": 64,
   "palette": [
-    "#5e6539",
-    "#d9d9db",
-    "#647059",
-    "#3257a2",
-    "#2d491a",
-    "#829fdc",
-    "#2c3f9a",
-    "#b7b3aa",
-    "#916740",
-    "#828582",
-    "#3c84b1",
-    "#455332",
-    "#495b68",
+    "#637062",
+    "#dbdce0",
+    "#576dac",
+    "#0c0c14",
+    "#304f9f",
+    "#bebbb3",
+    "#2f491d",
+    "#8c8b82",
+    "#82a0dc",
+    "#72673b",
+    "#3687af",
+    "#4b5b2f",
+    "#4a5a52",
     "#101018",
     "#ff5fd2",
     "#ffee58"
@@ -28,39 +28,39 @@
   "levels": [
     {
       "scale": 4,
-      "cols": 15,
-      "rows": 15,
-      "pixelWidth": 2840,
-      "pixelHeight": 2840
+      "cols": 16,
+      "rows": 16,
+      "pixelWidth": 3072,
+      "pixelHeight": 3072
     },
     {
       "scale": 8,
       "cols": 8,
       "rows": 8,
-      "pixelWidth": 1420,
-      "pixelHeight": 1420
+      "pixelWidth": 1536,
+      "pixelHeight": 1536
     },
     {
       "scale": 16,
       "cols": 4,
       "rows": 4,
-      "pixelWidth": 710,
-      "pixelHeight": 710
+      "pixelWidth": 768,
+      "pixelHeight": 768
     },
     {
       "scale": 32,
       "cols": 2,
       "rows": 2,
-      "pixelWidth": 355,
-      "pixelHeight": 355
+      "pixelWidth": 384,
+      "pixelHeight": 384
     },
     {
       "scale": 64,
       "cols": 1,
       "rows": 1,
-      "pixelWidth": 177,
-      "pixelHeight": 177
+      "pixelWidth": 192,
+      "pixelHeight": 192
     }
   ],
-  "totalTiles": 310
+  "totalTiles": 341
 }

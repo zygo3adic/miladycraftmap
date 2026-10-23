@@ -1,0 +1,30 @@
+{
+  "_README": [
+    "Archived snapshots of the map, kept so a timeline feature can show how the",
+    "world changed. Each entry is a pyramid under archive/<capturedAt>/<layer>/",
+    "laid out exactly like a live one, with its own manifest.",
+    "",
+    "`origin` is per snapshot and NOT interchangeable: the render bounds have",
+    "already changed once. A snapshot has to be drawn with the origin recorded",
+    "here, never with the current one, or every pin on it lands in the wrong",
+    "place.",
+    "",
+    "`minLevel` is 1 where level 0 was dropped to keep the repo manageable --",
+    "level 0 is about three quarters of a pyramid's bytes. Such a snapshot",
+    "stops at 2 blocks per pixel instead of 1.",
+    "",
+    "The live map is not listed here; it's whatever is in tiles/<layer>/."
+  ],
+
+  "snapshots": [
+    {
+      "capturedAt": "2026-07-30",
+      "note": "First render. Overworld day only; night of the same date was not archived.",
+      "width": 11360,
+      "height": 11360,
+      "origin": { "x": -5680, "z": -5680 },
+      "minLevel": 1,
+      "layers": ["default"]
+    }
+  ]
+}

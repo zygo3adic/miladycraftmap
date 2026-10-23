@@ -29,9 +29,11 @@ local CONFIG = {
   site = "https://miladycraftmap-production.up.railway.app",
 
   -- World coordinates of the top-left pixel of the overworld render.
-  -- Same values the website reads from MAP_ORIGIN_X / MAP_ORIGIN_Z.
-  originX = -5680,
-  originZ = -5680,
+  -- Only a fallback: these are overwritten from the site's own config.js
+  -- below, so the origin is set in one place. Kept in step anyway, because a
+  -- stale fallback would silently misplace every pin if that fetch failed.
+  originX = -6144,
+  originZ = -6144,
 
   playerRefresh = 2,    -- seconds
   pinRefresh    = 60,   -- seconds
