@@ -161,13 +161,19 @@ if (fs.existsSync(OWNERS)) {
   for (const line of fs.readFileSync(OWNERS, "utf8").split("\n")) {
     if (!line.trim() || line.startsWith("#")) continue;
     const [, colour, , , , owner] = line.split("\t");
+    if (!colour) continue;
     const value = (owner ?? "").trim();
-    if (!colour || !value) continue;
+    /* A row with an empty owner is recorded as an explicit null, not skipped.
+       This file is the authority on who owns what, so clearing a cell has to
+       mean "nobody" — skipping it instead would fall through to whatever
+       claims.json already said and silently restore the name you just
+       removed, which is the opposite of what clearing it looks like. */
     owners.set(
       colour.trim().toLowerCase(),
-      value.startsWith("~")
-        ? { name: value.slice(1), handle: value.slice(1) }
-        : { name: value, handle: null },
+      !value ? null
+        : value.startsWith("~")
+          ? { name: value.slice(1), handle: value.slice(1) }
+          : { name: value, handle: null },
     );
   }
 }
@@ -232,16 +238,24 @@ const teams = [...byColour.entries()]
   })
   .sort((a, b) => b._chunks - a._chunks)
   .map((team, i) => {
-    const owner = owners.get(team.color);
     const prior = existing.get(team.color);
     const { _chunks, ...rest } = team;
     const placeholder = `Claim ${String(i + 1).padStart(2, "0")}`;
+
+    /* owners.tsv wins whenever it has an opinion, and a row with an empty
+       owner is an opinion — "nobody" — so `has` decides, not truthiness.
+       Only a colour the file never mentions falls through to whatever was
+       edited straight into claims.json. */
+    const stated = owners.has(team.color);
+    const owner = owners.get(team.color);
+    const carried = stated ? null : prior;
+
     return {
       ...rest,
-      // owners.tsv first, then anything edited straight into claims.json,
-      // then the size-ordered placeholder.
-      name: owner?.name || (prior?.name !== placeholder ? prior?.name : null) || placeholder,
-      handle: owner?.handle ?? prior?.handle ?? null,
+      name: owner?.name
+        || (carried?.name !== placeholder ? carried?.name : null)
+        || placeholder,
+      handle: owner?.handle ?? carried?.handle ?? null,
       chunks: _chunks,
     };
   });

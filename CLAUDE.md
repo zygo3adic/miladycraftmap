@@ -784,6 +784,12 @@ not the generated `Claim NN` label, since colour is the only identity FTB
 gives that survives claims being added, dropped or resized while the
 numbering is just size order.
 
+**That file is the authority, and an empty owner cell means "nobody"** — not
+"no opinion". It used to be skipped, which meant clearing a cell fell through
+to whatever `claims.json` already said and silently restored the name you had
+just deleted. Only a colour the file never mentions at all falls back to an
+edit made straight into `claims.json`.
+
 `handle` is deliberately a RemiliaNET handle rather than a Minecraft name, for
 the reason under *Identity and sign-in*: nothing maps one to the other, so a
 guess would credit whoever happens to hold the matching handle. A claim with
