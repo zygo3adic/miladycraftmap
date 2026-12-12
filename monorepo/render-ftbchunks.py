@@ -13,13 +13,20 @@ The output is region-aligned like stitch-journeymap.py's, so the origin is a
 multiple of 512 and is printed at the end. Unexplored ground gets the same
 near-black backdrop.
 
-Usage: python render-ftbchunks.py <server-dir> <dimension-folder> <out.png>
-  e.g. python render-ftbchunks.py ".../ftbchunks/data/f4ffa298-..." miladycraft_manor frontend/public/MAPBALL.png
+Usage: python render-ftbchunks.py <server-dir> <dimension-folder> <out.png> [x0 z0 x1 z1]
+  e.g. python render-ftbchunks.py ".../ftbchunks/data/f4ffa298-..." miladycraft_manor \
+         frontend/public/MAPBALL.png -256 -432 208 160
+
+The optional box crops to those world coordinates (x1/z1 exclusive), which is
+how the Grand Ball map shows only the manor grounds rather than the ragged
+edge of what one client happened to explore. Keep it chunk-aligned (multiples
+of 16) and inside explored ground, or the backdrop shows through.
 """
 import sys,zipfile,glob,io,os
 import numpy as np
 from PIL import Image
 srv,dim,out=sys.argv[1],sys.argv[2],sys.argv[3]
+box=[int(v) for v in sys.argv[4:8]] if len(sys.argv)>=8 else None
 # keyword -> colour; first match wins
 RULES=[
 ('snow_block',0xF8FCFC),('snowman',0xF0F4F4),('snow_covered',0xE8F0F0),('snowrealmagic',0xF4F8F8),('snowy_plant',0xF0F4F4),(':snow',0xFAFEFE),
@@ -92,6 +99,12 @@ img[...,:3]=np.clip(f,0,255).astype(np.uint8)
 BACKDROP = (10, 10, 18)  # same as stitch-journeymap.py: unexplored, not ocean
 a=img[...,3:4].astype(np.float32)/255
 rgb=img[...,:3].astype(np.float32)*a+np.array(BACKDROP,np.float32)*(1-a)
-Image.fromarray(rgb.astype(np.uint8),'RGB').save(out,optimize=True)
-print(out,'size',W,'x',H)
-print('origin (set as the instance origin):','X',x0*512,'Z',z0*512)
+out_img=Image.fromarray(rgb.astype(np.uint8),'RGB')
+ox,oz=x0*512,z0*512
+if box:
+    bx0,bz0,bx1,bz1=box
+    out_img=out_img.crop((bx0-ox,bz0-oz,bx1-ox,bz1-oz))
+    ox,oz=bx0,bz0
+out_img.save(out,optimize=True)
+print(out,'size',out_img.width,'x',out_img.height)
+print('origin (set as the instance origin):','X',ox,'Z',oz)
