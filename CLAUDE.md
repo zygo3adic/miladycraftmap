@@ -510,9 +510,26 @@ lone pin but covers its neighbours' circles wherever pins cluster, so at low
 zoom a pin the cursor was directly over would hand its click to the one next
 to it. Distance can't do that — the pin under the cursor is always nearest.
 
-Still open: pins closer together than a few screen pixels (at minimum zoom
-several sit within ~3px) stack, and only the topmost is reachable. Clustering
-or spiderfying is the real fix.
+**Pins within `CLUSTER_PX` (22) screen pixels fold into a numbered bubble**
+(`updateClusters` in `app.js`), so a pile no longer offers only its topmost
+pin. It matters most on the ball's small manor map, where many photos come
+from one ballroom. Groups merge by weighted centre until no two centres are
+within reach; seeding a group from one pin instead left bubbles overlapping
+each other, the very thing this exists to stop. Distance is in screen pixels,
+so it re-runs from `applyTransform` whenever the **scale** changes (not on
+pan). Folded pins stay in the DOM with `.in-cluster` (`display: none`), so
+`pinsById` and the viewer's highlight keep working; `markOpenCluster` lights
+the bubble that holds the open shot. `nearestPin` walks the pin layer's
+children so bubbles catch near misses too.
+
+Clicking a bubble opens **`#clusterList`**, every screenshot in it with a
+thumbnail, rather than only zooming: photos taken from the same spot share
+coordinates and no zoom ever separates them. Its **Zoom in** fits the
+members and hides when they share one spot or the map is at `MAX_SCALE`. It
+sits in `#stage` like `#pinPreview` but takes clicks, so `pointerdown`
+and `pointerup` on the stage both skip it, and its `wheel` stops propagation
+so scrolling a long list doesn't zoom the map. Any transform, a press
+elsewhere on the map, or Escape closes it.
 
 ## Coordinate math
 

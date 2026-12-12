@@ -63,6 +63,10 @@ const profileCardPfp = document.getElementById("profileCardPfp");
 const profileCardName = document.getElementById("profileCardName");
 const profileCardStats = document.getElementById("profileCardStats");
 const pinPreview = document.getElementById("pinPreview");
+const clusterList = document.getElementById("clusterList");
+const clusterListTitle = document.getElementById("clusterListTitle");
+const clusterZoom = document.getElementById("clusterZoom");
+const clusterItems = document.getElementById("clusterItems");
 const pinPreviewTitle = document.getElementById("pinPreviewTitle");
 const pinPreviewImg = document.getElementById("pinPreviewImg");
 const pinPreviewCoords = document.getElementById("pinPreviewCoords");
@@ -212,6 +216,10 @@ function applyTransform() {
   // The hover card is positioned from a pin's screen rect, which this just
   // invalidated. Cheap, and it can't recurse — showing one never transforms.
   hidePinPreview();
+  hideClusterList();
+  // Clustering is in screen pixels, so only a zoom changes it — a pan moves
+  // every pin together and leaves each pile exactly as it was.
+  if (scale !== clusteredAt) updateClusters();
   scheduleTiles();
 }
 
@@ -505,6 +513,8 @@ stage.addEventListener("pointerdown", (e) => {
   // redirect the click event a pin click depends on to #stage instead of
   // the pin, so leave pins alone and let their own click handler fire.
   if (e.target.closest(".pin")) return;
+  if (e.target.closest("#clusterList")) return;
+  hideClusterList(); // pressing the map anywhere else closes it
 
   dragging = true;
   stage.classList.add("dragging");
@@ -586,7 +596,9 @@ const PIN_SLOP = 12;
 function nearestPin(clientX, clientY) {
   let best = null;
   let bestDist = Infinity;
-  for (const pin of pinsById.values()) {
+  // Every child of the pin layer, so a cluster bubble catches near misses
+  // too; a pin folded into one is display:none and skipped as unlaid-out.
+  for (const pin of pinLayer.children) {
     const r = pin.getBoundingClientRect();
     if (!r.width) continue; // not laid out
     const d = Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2));
@@ -620,7 +632,7 @@ stage.addEventListener("pointerup", (e) => {
   // Landing on a pin is already handled by the pin's own click; this only
   // catches the near misses around one. Pointer capture retargets to #stage,
   // so a genuine pin hit is the only case where the target is still a pin.
-  if (tap && !e.target.closest(".pin")) {
+  if (tap && !e.target.closest(".pin") && !e.target.closest("#clusterList")) {
     const pin = nearestPin(e.clientX, e.clientY);
     if (pin) pin.click();
   }
@@ -1063,7 +1075,199 @@ function renderPins(shots) {
     pinsById.set(shot.id, pin);
   }
   countEl.textContent = `${shots.length} pinned`;
+  updateClusters();
 }
+
+/* ---- pin clusters -----------------------------------------------------
+   Pins closer together on screen than CLUSTER_PX fold into one numbered
+   bubble. Without it a pile only ever offered its topmost pin — the rest
+   were drawn but unreachable — which matters most on the ball's small manor
+   map, where a hundred photos from one ballroom land on the same spot.
+
+   Distance is measured in screen pixels, so the piles depend on zoom:
+   zooming in splits them apart, and `applyTransform` re-runs this whenever
+   the scale changes. Groups merge by centre until no two are within reach,
+   which is quadratic per pass and fine for the hundreds of pins a world
+   gets.
+
+   Clicking a bubble opens #clusterList, a list of everything in it. A list
+   rather than only zooming, because photos taken from the same spot share
+   coordinates and no zoom level ever separates them. */
+const CLUSTER_PX = 22;
+let clusteredAt = 0;
+let clusters = []; // [{ el, members: [shot], mx, my }]
+
+function updateClusters() {
+  clusteredAt = scale;
+  for (const c of clusters) c.el.remove();
+  clusters = [];
+  for (const pin of pinsById.values()) pin.classList.remove("in-cluster");
+  if (!manifest) return;
+
+  const reach = CLUSTER_PX / scale; // in map pixels
+  let groups = shots.map((shot) => {
+    const [mx, my] = worldToMap(shot.x, shot.z);
+    return { members: [shot], mx, my };
+  });
+
+  // Merge any two groups whose centres are within reach, at their weighted
+  // centre, until none are. Merging by *centre* rather than seeding from one
+  // pin is what stops two bubbles landing on top of each other — the thing
+  // clustering exists to prevent.
+  let merged = true;
+  while (merged) {
+    merged = false;
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        const a = groups[i];
+        const b = groups[j];
+        if (Math.hypot(a.mx - b.mx, a.my - b.my) > reach) continue;
+        const n = a.members.length + b.members.length;
+        a.mx = (a.mx * a.members.length + b.mx * b.members.length) / n;
+        a.my = (a.my * a.members.length + b.my * b.members.length) / n;
+        a.members.push(...b.members);
+        groups.splice(j, 1);
+        j--;
+        merged = true;
+      }
+    }
+  }
+
+  for (const c of groups) {
+    if (c.members.length < 2) continue;
+    for (const shot of c.members) pinsById.get(shot.id)?.classList.add("in-cluster");
+    c.el = makeClusterBubble(c);
+    pinLayer.appendChild(c.el);
+    clusters.push(c);
+  }
+  markOpenCluster();
+}
+
+function makeClusterBubble(c) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "pin pin-cluster";
+  el.style.left = `${c.mx}px`;
+  el.style.top = `${c.my}px`;
+  el.textContent = c.members.length > 99 ? "99+" : String(c.members.length);
+  el.setAttribute("aria-label", `${c.members.length} screenshots here`);
+  el.addEventListener("pointerenter", () => {
+    for (const shot of c.members.slice(0, 4)) preload(shot);
+  });
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    playSound("MENU_OPEN");
+    showClusterList(c, el);
+  });
+  return el;
+}
+
+/* The viewer lights up the open screenshot's pin; when that pin is folded
+   into a bubble, the bubble lights up instead. */
+function markOpenCluster() {
+  for (const c of clusters) {
+    const open = Boolean(openShot) && c.members.some((s) => s.id === openShot.id);
+    c.el.setAttribute("aria-expanded", String(open));
+  }
+}
+
+let listedCluster = null;
+
+function hideClusterList() {
+  clusterList.hidden = true;
+  listedCluster = null;
+}
+
+function showClusterList(c, bubble) {
+  hidePinPreview();
+  listedCluster = c;
+  clusterListTitle.textContent = `${c.members.length} screenshots`;
+
+  // Zooming only helps if the members aren't all on one spot; photos from
+  // the same coordinates never separate, and the button would do nothing.
+  const spread = Math.max(...c.members.map((s) => {
+    const [mx, my] = worldToMap(s.x, s.z);
+    return Math.hypot(mx - c.mx, my - c.my);
+  }));
+  clusterZoom.hidden = scale >= MAX_SCALE || spread < 0.5;
+
+  clusterItems.replaceChildren();
+  for (const shot of c.members) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "cluster-item";
+    if (openShot && openShot.id === shot.id) row.classList.add("is-open");
+    const img = document.createElement("img");
+    img.alt = "";
+    img.draggable = false;
+    img.loading = "lazy";
+    setImgSrc(img, thumbUrl(shot.filename));
+    const text = document.createElement("span");
+    text.className = "cluster-item-text";
+    const cap = document.createElement("span");
+    cap.className = "cluster-item-caption";
+    cap.textContent = shot.caption || DEFAULT_CAPTION;
+    cap.classList.toggle("is-untitled", !shot.caption);
+    const by = document.createElement("span");
+    by.className = "cluster-item-by mono";
+    by.textContent = shot.remilia_handle || DEFAULT_PLAYER;
+    text.append(cap, by);
+    row.append(img, text);
+    row.addEventListener("pointerenter", () => preload(shot));
+    row.addEventListener("click", () => {
+      playSound("CLICK");
+      showShot(shots.indexOf(shot));
+      for (const r of clusterItems.children) r.classList.toggle("is-open", r === row);
+    });
+    clusterItems.append(row);
+  }
+
+  // Positioned like the pin preview: above the bubble, flipped below near
+  // the top, clamped inside #stage because it clips.
+  clusterList.hidden = false;
+  const stageBox = stage.getBoundingClientRect();
+  const b = bubble.getBoundingClientRect();
+  const w = clusterList.offsetWidth;
+  const h = clusterList.offsetHeight;
+  let left = b.left + b.width / 2 - stageBox.left - w / 2;
+  let top = b.top - stageBox.top - h - PREVIEW_GAP;
+  if (top < PREVIEW_EDGE) top = b.bottom - stageBox.top + PREVIEW_GAP;
+  left = Math.max(PREVIEW_EDGE, Math.min(stage.clientWidth - w - PREVIEW_EDGE, left));
+  top = Math.max(PREVIEW_EDGE, Math.min(stage.clientHeight - h - PREVIEW_EDGE, top));
+  clusterList.style.left = `${left}px`;
+  clusterList.style.top = `${top}px`;
+}
+
+/* Zoom to fit the pile's members, centred on them, so they split apart. */
+clusterZoom.addEventListener("click", () => {
+  const c = listedCluster;
+  if (!c) return;
+  playSound("TRANSITION");
+  const xs = [];
+  const ys = [];
+  for (const s of c.members) {
+    const [mx, my] = worldToMap(s.x, s.z);
+    xs.push(mx);
+    ys.push(my);
+  }
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...ys) - Math.min(...ys);
+  // Enough that the closest pair could clear CLUSTER_PX, capped by the view.
+  const fit = Math.min(stage.clientWidth / (w + 1), stage.clientHeight / (h + 1)) * 0.6;
+  const next = Math.min(MAX_SCALE, Math.max(scale * 2, fit));
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+  const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  scale = next;
+  panX = stage.clientWidth / 2 - cx * scale;
+  panY = stage.clientHeight / 2 - cy * scale;
+  applyTransform();
+});
+
+// The list scrolls when it's long; a wheel there shouldn't zoom the map.
+clusterList.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !clusterList.hidden) hideClusterList();
+});
 
 /* `shots` is newest submission first, so index 0 is the most recent and
    walking forward goes back in time. The arrows are labelled from the
@@ -1467,6 +1671,7 @@ function renderShot(i) {
   // A pin exists for every shot, but only once renderPins has run.
   openPin = pinsById.get(shot.id) || null;
   if (openPin) openPin.setAttribute("aria-expanded", "true");
+  markOpenCluster();
 
   // Alt text stays the coordinates rather than "Untitled" — a screen reader
   // gets nothing from the placeholder, but the location is real information.
