@@ -356,6 +356,14 @@ is a no-op — not just hidden — whenever `#detail` isn't the visible panel,
 collide with editing X/Z/caption or typing anywhere else on the page. Same
 `DELETE /screenshots/:id` + `ADMIN_TOKEN` flow as before underneath.
 
+**Editing a caption works the same way: `Shift+E`** while the viewer is open
+swaps `#detailCaption` for `#captionEdit`. Enter saves through `PATCH
+/screenshots/:id` with `{ caption }` and the cached admin token (prompted only
+if none is cached, and forgotten on a 401); Escape or clicking away cancels,
+so a stray blur never publishes a half-typed caption. An empty caption goes
+back to untitled. The PATCH route updates only the fields present in the
+body, so a caption fix can't clear an attribution or vice versa.
+
 **UI sounds are synthesised, not sampled** (`frontend/public/sfx.js`, loaded
 before `app.js` so `playSound()` is defined). Ported from remistats.net, which
 has no audio files either — every sound is oscillators and gain envelopes

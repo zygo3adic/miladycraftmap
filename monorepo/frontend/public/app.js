@@ -39,6 +39,7 @@ const rzoom = document.getElementById("rzoom");
 const detail = document.getElementById("detail");
 const detailImg = document.getElementById("detailImg");
 const detailCaption = document.getElementById("detailCaption");
+const captionEdit = document.getElementById("captionEdit");
 const detailCoords = document.getElementById("detailCoords");
 const detailTaken = document.getElementById("detailTaken");
 const tagsBox = document.getElementById("tags");
@@ -1459,6 +1460,8 @@ function renderShot(i) {
   // stay reachable somewhere.
   detailCaption.title = shot.caption || DEFAULT_CAPTION;
   detailCaption.hidden = false;
+  // Moving to another screenshot abandons an unsaved caption edit.
+  captionEdit.hidden = true;
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
   renderCredit(shot);
   renderLike(shot);
@@ -1627,6 +1630,93 @@ async function deleteOpenShot() {
     alert(err.message);
   }
 }
+
+/* ---- admin: edit a caption ---------------------------------------------
+   Same shape as deleting: no visible button, since the user is the only one
+   who ever does it. Shift+E while the viewer is open swaps the caption for a
+   text box; Enter saves through PATCH /screenshots/:id with the admin token,
+   Escape or clicking away cancels. An empty caption goes back to untitled.
+
+   The token is the one delete already cached, and is only prompted for when
+   there isn't one — or after the server rejects it, which also forgets it so
+   a mistyped token doesn't stick. */
+function editOpenCaption() {
+  if (!openShot) return;
+  captionEdit.value = openShot.caption || "";
+  detailCaption.hidden = true;
+  captionEdit.hidden = false;
+  captionEdit.focus();
+  captionEdit.select();
+}
+
+function closeCaptionEdit() {
+  captionEdit.hidden = true;
+  detailCaption.hidden = false;
+}
+
+async function saveCaption() {
+  const shot = openShot;
+  if (!shot || captionEdit.hidden) return;
+  const caption = captionEdit.value.trim();
+  if (caption === (shot.caption || "")) return closeCaptionEdit();
+
+  let token = localStorage.getItem("adminToken") || "";
+  if (!token) {
+    token = prompt("Admin token:", "");
+    if (token === null) return closeCaptionEdit();
+    localStorage.setItem("adminToken", token);
+  }
+
+  captionEdit.disabled = true;
+  try {
+    const res = await fetch(`${API}/screenshots/${shot.id}`, {
+      method: "PATCH",
+      headers: { "x-admin-token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ caption }),
+    });
+    if (res.status === 401) {
+      localStorage.removeItem("adminToken");
+      throw new Error("Wrong admin token.");
+    }
+    if (!res.ok) throw new Error(`Saving the caption failed (${res.status})`);
+    const row = await res.json();
+    shot.caption = row.caption;
+    playSound("SUCCESS");
+  } catch (err) {
+    playSound("ERROR");
+    alert(err.message);
+  } finally {
+    captionEdit.disabled = false;
+    closeCaptionEdit();
+    // Pins first (their labels carry the caption), then the viewer, which
+    // re-highlights its pin in the freshly drawn set.
+    renderPins(shots);
+    if (openShot === shot) renderShot(shotIndex);
+  }
+}
+
+captionEdit.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    saveCaption();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closeCaptionEdit();
+  }
+});
+// Clicking away cancels rather than saves: an accidental blur shouldn't
+// publish a half-typed caption.
+captionEdit.addEventListener("blur", () => {
+  if (!captionEdit.disabled) closeCaptionEdit();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!e.shiftKey || e.key.toLowerCase() !== "e") return;
+  if (detail.hidden || !openShot) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+  e.preventDefault();
+  editOpenCaption();
+});
 
 document.addEventListener("keydown", (e) => {
   if (!e.shiftKey || (e.key !== "Delete" && e.key !== "Backspace")) return;

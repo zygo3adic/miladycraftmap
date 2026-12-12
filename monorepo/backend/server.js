@@ -886,18 +886,21 @@ app.delete("/screenshots/:id", async (req, res) => {
   }
 });
 
-/* Attribution set by hand, for the screenshots that predate sign-in.
+/* Admin edits to an existing screenshot: who it's credited to, and its
+   caption. Only the fields present in the body change, so fixing a caption
+   can't clear an attribution or the other way round.
 
-   This is deliberately a third state and a weaker one than the other two: the
-   handle is *asserted* by the site owner rather than proved through OIDC, so
-   there is no `remilia_sub` behind it — the directory can resolve a handle to
-   a profile but not to a subject id, so there is nothing to store. The cost
-   to accept is that if one of these people renames, the stored handle goes on
-   pointing at whatever account later takes the old name. Only ever set this
-   from names the owner actually knows.
+   Attribution is deliberately a third state and a weaker one than the other
+   two: the handle is *asserted* by the site owner rather than proved through
+   OIDC, so there is no `remilia_sub` behind it — the directory can resolve a
+   handle to a profile but not to a subject id, so there is nothing to store.
+   The cost to accept is that if one of these people renames, the stored
+   handle goes on pointing at whatever account later takes the old name. Only
+   ever set this from names the owner actually knows.
 
-   An empty handle clears the row back to unattributed, which is how a mistake
-   gets undone. */
+   An empty handle clears the row back to unattributed, and an empty caption
+   back to untitled (NULL, shown as DEFAULT_CAPTION), which is how a mistake
+   gets undone. Captions get the same 280-character cap as /submit. */
 app.patch("/screenshots/:id", async (req, res) => {
   if (!isAdmin(req)) {
     return res.status(401).json({ error: "Invalid admin token" });
@@ -908,18 +911,36 @@ app.patch("/screenshots/:id", async (req, res) => {
     return res.status(400).json({ error: "Invalid id" });
   }
 
-  const raw = (req.body?.remilia_handle ?? "").toString().trim();
-  const handle = raw === "" ? null : raw;
-  if (handle !== null && !HANDLE.test(handle)) {
-    return res.status(400).json({ error: "Invalid handle" });
+  const body = req.body ?? {};
+  const sets = [];
+  const values = [id];
+
+  if ("remilia_handle" in body) {
+    const raw = (body.remilia_handle ?? "").toString().trim();
+    const handle = raw === "" ? null : raw;
+    if (handle !== null && !HANDLE.test(handle)) {
+      return res.status(400).json({ error: "Invalid handle" });
+    }
+    values.push(handle);
+    sets.push(`remilia_handle = $${values.length}`);
+  }
+
+  if ("caption" in body) {
+    const caption = (body.caption ?? "").toString().slice(0, 280).trim();
+    values.push(caption || null);
+    sets.push(`caption = $${values.length}`);
+  }
+
+  if (sets.length === 0) {
+    return res.status(400).json({ error: "Nothing to change" });
   }
 
   try {
     const { rows } = await pool.query(
-      `UPDATE screenshots SET remilia_handle = $2
+      `UPDATE screenshots SET ${sets.join(", ")}
         WHERE id = $1
-        RETURNING id, remilia_handle`,
-      [id, handle]
+        RETURNING id, remilia_handle, caption`,
+      values
     );
     if (rows.length === 0) return res.status(404).json({ error: "Not found" });
     res.json(rows[0]);
