@@ -82,6 +82,15 @@
         <div id="layerSwitch" role="group" aria-label="Map style"></div>
         <button id="claimsToggle" class="layerBtn" type="button"
                 aria-pressed="true" title="Show claimed chunks">Claims</button>
+        <!-- Narrows every pin, the viewer, nearby and random to the photos a
+             person is tagged in or posted. Suggestions come from the handles
+             already on this map. -->
+        <span id="whoFilter">
+          <input id="whoInput" type="search" maxlength="64" autocomplete="off"
+                 spellcheck="false" placeholder="find a person" list="whoList"
+                 aria-label="Show only photos with this RemiliaNET handle">
+          <datalist id="whoList"></datalist>
+        </span>
         <div id="readout" role="status" aria-live="off">
           <span class="k">X</span><span id="rx" class="v">—</span>
           <span class="k">Z</span><span id="rz" class="v">—</span>

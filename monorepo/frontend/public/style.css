@@ -757,6 +757,28 @@ img.is-loading {
 
 /* ---- readout + layer switcher (both live in the map header) ----------- */
 
+#whoFilter { display: inline-flex; }
+#whoInput {
+  width: 130px;
+  padding: 4px 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--text);
+  background: var(--input-bg);
+  border: var(--border-width) solid var(--border-light);
+  border-radius: 5px;
+}
+#whoInput:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px hsla(var(--theme-h), 60%, 45%, 0.18);
+}
+/* A filter that's on should be hard to forget about. */
+#whoInput:not(:placeholder-shown) {
+  border-color: var(--accent);
+  background: var(--surface-2h);
+}
+
 #readout {
   display: flex;
   gap: 6px;

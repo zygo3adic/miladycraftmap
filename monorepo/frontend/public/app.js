@@ -79,6 +79,8 @@ const nearbyList = document.getElementById("nearbyList");
 
 const form = document.getElementById("form");
 const detailEmpty = document.getElementById("detailEmpty");
+const whoInput = document.getElementById("whoInput");
+const whoList = document.getElementById("whoList");
 const shotNav = document.getElementById("shotNav");
 const shotSteps = document.getElementById("shotSteps");
 const shotPos = document.getElementById("shotPos");
@@ -2455,11 +2457,76 @@ submitBtn.addEventListener("click", async () => {
 
    `keepOpen` holds the viewer on the same screenshot across a reload; a
    dimension change passes false, since that shot isn't in this world. */
+/* ---- find a person ----------------------------------------------------
+   Narrows `shots` to the photos someone is tagged in or posted, so the pins,
+   the viewer, nearby and random all follow without knowing about it — the
+   same trick the dimension filter uses. A substring match on the handle, so
+   typing part of a name already narrows. It lives in the URL as ?who=, which
+   makes "here are all my ball photos" a link someone can share. */
+let who = "";
+const emptyHint = detailEmpty.innerHTML; // has markup, so kept as HTML
+
+function involves(shot) {
+  const q = who.toLowerCase();
+  const hit = (h) => Boolean(h) && h.toLowerCase().includes(q);
+  return hit(shot.remilia_handle) || (shot.tags || []).some((t) => hit(t.handle));
+}
+
+function renderWhoSuggestions(world) {
+  const names = new Map();
+  for (const s of world) {
+    for (const h of [s.remilia_handle, ...(s.tags || []).map((t) => t.handle)]) {
+      if (h) names.set(h.toLowerCase(), h);
+    }
+  }
+  whoList.replaceChildren(...[...names.values()]
+    .sort((a, b) => a.localeCompare(b))
+    .map((h) => Object.assign(document.createElement("option"), { value: h })));
+}
+
+function setWho(raw) {
+  const next = cleanHandle(raw);
+  if (next === who) return;
+  who = next;
+  const url = new URL(location.href);
+  if (who) url.searchParams.set("who", who);
+  else url.searchParams.delete("who");
+  history.replaceState(history.state, "", url);
+  applyDimensionFilter({ keepOpen: true });
+}
+
+let whoTimer = 0;
+whoInput.addEventListener("input", () => {
+  clearTimeout(whoTimer);
+  // Picking a suggestion should apply at once; typing waits a beat.
+  const picked = [...whoList.options].some((o) => o.value === whoInput.value);
+  whoTimer = setTimeout(() => setWho(whoInput.value), picked ? 0 : 200);
+});
+whoInput.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    whoInput.value = "";
+    setWho("");
+  }
+});
+
+{
+  const fromUrl = new URLSearchParams(location.search).get("who");
+  if (fromUrl) {
+    who = cleanHandle(fromUrl);
+    whoInput.value = who;
+  }
+}
+
 function applyDimensionFilter({ keepOpen = true } = {}) {
   // Rows written before the dimension column are Overworld, and the backend
   // defaults the column, but a cached response could still lack the field.
-  shots = allShots.filter((s) => (s.dimension || "overworld") === dimension);
+  const world = allShots.filter((s) => (s.dimension || "overworld") === dimension);
+  renderWhoSuggestions(world);
+  shots = who ? world.filter(involves) : world;
   renderPins(shots);
+  if (who) countEl.textContent = `${shots.length} of ${world.length} pinned`;
+  if (who && world.length) detailEmpty.textContent = `No photos with ${who} on this map yet.`;
+  else detailEmpty.innerHTML = emptyHint;
   // Claims are per world too, and their positions depend on this world's
   // origin, so they're redrawn on the same pass as the pins.
   renderClaims();

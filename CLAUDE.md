@@ -1195,6 +1195,14 @@ second join alongside likes would multiply rows and inflate the like count.
   that fails after the upload is reported in the form message, never a reason
   to fail an upload that already succeeded. `MAX_FORM_TAGS` in `app.js`
   mirrors the backend's `MAX_TAGS`.
+- **"Find a person"** (`#whoInput` in the map header) narrows `shots` to the
+  photos a handle is tagged in *or* posted, inside `applyDimensionFilter` —
+  so pins, clusters, the viewer, nearby and random all follow without
+  knowing about it. Substring match, run through `cleanHandle` so `~fin`
+  works; suggestions are the handles already on the current map. It's kept
+  in the URL as `?who=` (`history.replaceState`), so a filtered view is a
+  shareable link, and it carries across tabs and worlds. Escape clears it.
+  Frontend only: `GET /screenshots` already sends every tag.
 
 ## Decisions already made
 
