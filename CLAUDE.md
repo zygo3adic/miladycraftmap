@@ -548,7 +548,7 @@ by `make-tiles.py`. Four are committed:
 | `default`, `night` | 12288 x 12288 | 3074 | `-6144 / -6144` |
 | `nether` | 11360 x 11360 | 2748 | `-5680 / -5680` |
 | `end` | 11328 x 11328 | 2748 | `-5664 / -5664` |
-| `ball` (manor) | 464 x 592 | 13 | `-256 / -432` |
+| `ball` (manor) | 464 x 576 | 13 | `-256 / -448` |
 
 **The overworld's bounds changed once already**, which is the thing to
 remember before assuming any number here is fixed. It was 11360 at
@@ -718,7 +718,8 @@ travel and the next one in from the other side.
 - The manor render comes from **`render-ftbchunks.py`**, not JourneyMap: it
   stitches the FTB Chunks client cache (`.minecraft/local/ftbchunks/data/
   <server>/miladycraft_manor/`) into one PNG, cropped to the manor grounds
-  with its box argument (`-256 -432 208 160`) so no unexplored edge shows. Block colours are an
+  with its box argument (`-256 -448 208 128`, framed by the user: pond to the
+  bottom of the road loop). Unexplored corners inside the box fill with snow. Block colours are an
   approximation from block names, since the game's textures aren't available
   offline. Its origin has a code default in `frontend/server.js`
   (`MANOR_ORIGIN_X/Z` override it), which must match that box.

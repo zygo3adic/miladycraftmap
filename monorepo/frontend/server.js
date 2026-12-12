@@ -29,9 +29,9 @@ const ORIGINS = {
   /* The Remilia Grand Ball's manor, a separate instance rather than a world of
      the SMP. Unlike the others its render comes from render-ftbchunks.py,
      cropped to the manor grounds (render-ftbchunks.py's box,
-     -256 -432 208 160), so the origin has a default in code. MANOR_ORIGIN_X/Z still
+     -256 -448 208 128), so the origin has a default in code. MANOR_ORIGIN_X/Z still
      override it if the manor is ever re-rendered with different bounds. */
-  manor: { x: intOr(process.env.MANOR_ORIGIN_X, -256), z: intOr(process.env.MANOR_ORIGIN_Z, -432) },
+  manor: { x: intOr(process.env.MANOR_ORIGIN_X, -256), z: intOr(process.env.MANOR_ORIGIN_Z, -448) },
 };
 
 // Runtime config, so the map origins and API address can change

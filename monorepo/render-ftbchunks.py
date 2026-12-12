@@ -15,12 +15,14 @@ near-black backdrop.
 
 Usage: python render-ftbchunks.py <server-dir> <dimension-folder> <out.png> [x0 z0 x1 z1]
   e.g. python render-ftbchunks.py ".../ftbchunks/data/f4ffa298-..." miladycraft_manor \
-         frontend/public/MAPBALL.png -256 -432 208 160
+         frontend/public/MAPBALL.png -256 -448 208 128
 
 The optional box crops to those world coordinates (x1/z1 exclusive), which is
 how the Grand Ball map shows only the manor grounds rather than the ragged
 edge of what one client happened to explore. Keep it chunk-aligned (multiples
-of 16) and inside explored ground, or the backdrop shows through.
+of 16). Unexplored ground inside a box is filled with plain snow rather than
+the backdrop, since a box is a deliberate frame and the manor is snowbound:
+a black notch in a corner reads as a hole, snow reads as more ground.
 """
 import sys,zipfile,glob,io,os
 import numpy as np
@@ -97,8 +99,10 @@ shade=1+np.clip(diff,-4,4)*0.06
 f*=shade[...,None]
 img[...,:3]=np.clip(f,0,255).astype(np.uint8)
 BACKDROP = (10, 10, 18)  # same as stitch-journeymap.py: unexplored, not ocean
+SNOW = (246, 250, 250)   # unexplored inside a crop box -- see the docstring
 a=img[...,3:4].astype(np.float32)/255
-rgb=img[...,:3].astype(np.float32)*a+np.array(BACKDROP,np.float32)*(1-a)
+fill=SNOW if box else BACKDROP
+rgb=img[...,:3].astype(np.float32)*a+np.array(fill,np.float32)*(1-a)
 out_img=Image.fromarray(rgb.astype(np.uint8),'RGB')
 ox,oz=x0*512,z0*512
 if box:

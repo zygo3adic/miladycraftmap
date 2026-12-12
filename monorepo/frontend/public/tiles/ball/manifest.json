@@ -2,42 +2,42 @@
   "tileSize": 256,
   "levels": 7,
   "width": 464,
-  "height": 592,
+  "height": 576,
   "levelInfo": [
     {
       "level": 0,
       "cols": 2,
       "rows": 3,
       "width": 464,
-      "height": 592
+      "height": 576
     },
     {
       "level": 1,
       "cols": 1,
       "rows": 2,
       "width": 232,
-      "height": 296
+      "height": 288
     },
     {
       "level": 2,
       "cols": 1,
       "rows": 1,
       "width": 116,
-      "height": 148
+      "height": 144
     },
     {
       "level": 3,
       "cols": 1,
       "rows": 1,
       "width": 58,
-      "height": 74
+      "height": 72
     },
     {
       "level": 4,
       "cols": 1,
       "rows": 1,
       "width": 29,
-      "height": 37
+      "height": 36
     },
     {
       "level": 5,
