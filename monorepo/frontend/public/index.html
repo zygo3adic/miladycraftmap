@@ -270,6 +270,24 @@
           <label for="caption">Caption</label>
           <input id="caption" type="text" maxlength="280" placeholder="Where is this?">
 
+          <!-- People in the shot, tagged as part of the upload. Signed in
+               only, like tagging from the viewer: a tag has to belong to
+               someone. Each name is checked against RemiliaNET as it's added,
+               and the tags are posted once the upload has an id. -->
+          <div id="formTags" hidden>
+            <label for="formTagInput">People in this shot</label>
+            <div id="formTagRow">
+              <span id="formTagList"></span>
+              <span id="formTagControls">
+                <button id="formTagMeBtn" type="button" class="layerBtn">Tag me</button>
+                <input id="formTagInput" type="text" maxlength="64" autocomplete="off"
+                       spellcheck="false" placeholder="in-game name">
+                <button id="formTagAddBtn" type="button" class="layerBtn">Tag</button>
+              </span>
+            </div>
+            <p id="formTagMsg" class="mono" hidden></p>
+          </div>
+
           <!-- Which account, if any, the submission will be credited to. -->
           <p id="formAccount" class="mono" hidden></p>
 

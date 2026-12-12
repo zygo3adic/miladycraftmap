@@ -1260,7 +1260,8 @@ button.close:active { transform: none; box-shadow: none; }
   align-items: center;
   gap: 6px;
 }
-#tagInput {
+#tagInput,
+#formTagInput {
   width: 130px;
   padding: 3px 8px;
   font-family: var(--sans);
@@ -1270,9 +1271,25 @@ button.close:active { transform: none; box-shadow: none; }
   border: var(--border-width) solid var(--border-light);
   border-radius: 5px;
 }
-#tagInput:focus-visible {
+#tagInput:focus-visible,
+#formTagInput:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px hsla(var(--theme-h), 60%, 45%, 0.18);
 }
 #tagMsg { flex-basis: 100%; color: var(--text-muted); }
+
+#formTagRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+#formTagList { display: contents; }
+#formTagControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#formTagMsg { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }

@@ -1169,6 +1169,15 @@ second join alongside likes would multiply rows and inflate the like count.
   belong to someone to be traceable. Signed out, tags still show, and the row
   hides entirely when there are none.
 - Capped at `MAX_TAGS` per screenshot.
+- **Tags can also be added while uploading**, in `#formTags` on the upload
+  form (signed in only). They're collected as a list first, each name looked
+  up on the public profile API as it's added so a typo is caught at the form,
+  then posted one by one through the same `POST /screenshots/:id/tags` once
+  `/submit` answers with the new id — so the checks, cap and removal rules
+  are exactly the viewer's. `/submit` itself takes no tags on purpose. A tag
+  that fails after the upload is reported in the form message, never a reason
+  to fail an upload that already succeeded. `MAX_FORM_TAGS` in `app.js`
+  mirrors the backend's `MAX_TAGS`.
 
 ## Decisions already made
 
