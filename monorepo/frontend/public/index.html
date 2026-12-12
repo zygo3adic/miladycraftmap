@@ -82,15 +82,6 @@
         <div id="layerSwitch" role="group" aria-label="Map style"></div>
         <button id="claimsToggle" class="layerBtn" type="button"
                 aria-pressed="true" title="Show claimed chunks">Claims</button>
-        <!-- Narrows every pin, the viewer, nearby and random to the photos a
-             person is tagged in or posted. Suggestions come from the handles
-             already on this map. -->
-        <span id="whoFilter">
-          <input id="whoInput" type="search" maxlength="64" autocomplete="off"
-                 spellcheck="false" placeholder="find a person" list="whoList"
-                 aria-label="Show only photos with this RemiliaNET handle">
-          <datalist id="whoList"></datalist>
-        </span>
         <div id="readout" role="status" aria-live="off">
           <span class="k">X</span><span id="rx" class="v">—</span>
           <span class="k">Z</span><span id="rz" class="v">—</span>
@@ -226,9 +217,24 @@
             <span id="tagMsg" class="mono" hidden></span>
           </div>
 
+          <!-- Two tabs under the screenshot, styled like the map's instance
+               tabs: the closest shots, or a search for someone's photos. -->
           <section id="nearby" hidden>
-            <h3 class="nearby-title">Nearby</h3>
-            <div id="nearbyList"></div>
+            <div id="sideTabs" role="tablist" aria-label="More screenshots">
+              <button id="tabNearby" class="side-tab" type="button" role="tab"
+                      aria-selected="true" aria-controls="nearbyList">Nearby</button>
+              <button id="tabPeople" class="side-tab" type="button" role="tab"
+                      aria-selected="false" aria-controls="peoplePane">Find a person</button>
+            </div>
+            <div id="nearbyList" role="tabpanel" aria-labelledby="tabNearby"></div>
+            <div id="peoplePane" role="tabpanel" aria-labelledby="tabPeople" hidden>
+              <input id="whoInput" type="search" maxlength="64" autocomplete="off"
+                     spellcheck="false" placeholder="reminet handle" list="whoList"
+                     aria-label="Find photos a RemiliaNET handle is in or posted">
+              <datalist id="whoList"></datalist>
+              <p id="whoHint" class="mono"></p>
+              <div id="whoResults"></div>
+            </div>
           </section>
 
           <p id="detailEmpty" class="empty-hint" hidden>

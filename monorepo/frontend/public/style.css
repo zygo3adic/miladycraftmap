@@ -320,14 +320,61 @@ img.is-loading {
   border-top: 1px solid var(--border-light2);
 }
 
-.nearby-title {
-  margin: 0 0 8px;
-  font-size: 11px;
-  font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
+/* Tabs in the same shape as the map's instance tabs (.inst-tab), smaller:
+   the selected one joins the panel below it. */
+#sideTabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  border-bottom: var(--border-width) solid var(--border-light);
 }
+.side-tab {
+  position: relative;
+  bottom: calc(-1 * var(--border-width));
+  padding: 4px 12px 5px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: transparent;
+  border: var(--border-width) solid transparent;
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  box-shadow: none;
+}
+.side-tab:hover { background: var(--hover); filter: none; }
+.side-tab:active { transform: none; box-shadow: none; }
+.side-tab[aria-selected="true"] {
+  color: var(--text);
+  background: var(--surface-2h);
+  border-color: var(--border-light);
+}
+.nearby-none { margin: 4px 0; font-size: 11px; color: var(--text-muted); }
+
+#whoInput {
+  width: 100%;
+  max-width: 260px;
+  padding: 5px 9px;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--text);
+  background: var(--input-bg);
+  border: var(--border-width) solid var(--border-light);
+  border-radius: 5px;
+}
+#whoInput:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px hsla(var(--theme-h), 60%, 45%, 0.18);
+}
+#whoHint { margin: 6px 0 8px; font-size: 11px; color: var(--text-muted); }
+/* Same tiles as Nearby, six across, wrapping into rows as results grow. */
+#whoResults {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.nearby-item.is-open { border-color: var(--accent); }
 
 /* One row that divides the panel evenly however many there are, rather than a
    fixed-width strip that scrolls. */
@@ -756,28 +803,6 @@ img.is-loading {
 }
 
 /* ---- readout + layer switcher (both live in the map header) ----------- */
-
-#whoFilter { display: inline-flex; }
-#whoInput {
-  width: 130px;
-  padding: 4px 8px;
-  font-family: var(--sans);
-  font-size: 12px;
-  color: var(--text);
-  background: var(--input-bg);
-  border: var(--border-width) solid var(--border-light);
-  border-radius: 5px;
-}
-#whoInput:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px hsla(var(--theme-h), 60%, 45%, 0.18);
-}
-/* A filter that's on should be hard to forget about. */
-#whoInput:not(:placeholder-shown) {
-  border-color: var(--accent);
-  background: var(--surface-2h);
-}
 
 #readout {
   display: flex;
@@ -1240,6 +1265,7 @@ button.close:active { transform: none; box-shadow: none; }
   /* Six across a panel this narrow leaves them too small to read, so wrap to
      two rows of three. The 16px is the two 8px gaps between the three. */
   #nearbyList { flex-wrap: wrap; }
+  #whoResults { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .nearby-item { flex: 0 0 calc((100% - 16px) / 3); }
 }
 
