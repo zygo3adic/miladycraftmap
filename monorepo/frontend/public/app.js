@@ -27,6 +27,9 @@ const ghost = document.getElementById("ghost");
 const mapError = document.getElementById("mapError");
 const claimsToggle = document.getElementById("claimsToggle");
 const dimSwitch = document.getElementById("dimSwitch");
+const instanceTabs = document.getElementById("instanceTabs");
+const instPrev = document.getElementById("instPrev");
+const instNext = document.getElementById("instNext");
 const layerSwitch = document.getElementById("layerSwitch");
 const countEl = document.getElementById("count");
 const rx = document.getElementById("rx");
@@ -38,6 +41,14 @@ const detailImg = document.getElementById("detailImg");
 const detailCaption = document.getElementById("detailCaption");
 const detailCoords = document.getElementById("detailCoords");
 const detailTaken = document.getElementById("detailTaken");
+const tagsBox = document.getElementById("tags");
+const tagList = document.getElementById("tagList");
+const tagNone = document.getElementById("tagNone");
+const tagControls = document.getElementById("tagControls");
+const tagMeBtn = document.getElementById("tagMeBtn");
+const tagInput = document.getElementById("tagInput");
+const tagAddBtn = document.getElementById("tagAddBtn");
+const tagMsg = document.getElementById("tagMsg");
 const profileCard = document.getElementById("profileCard");
 const profileCardPfp = document.getElementById("profileCardPfp");
 const profileCardName = document.getElementById("profileCardName");
@@ -107,24 +118,43 @@ const DIMENSION_LABELS = {
   overworld: "Overworld",
   nether: "Nether",
   end: "End",
+  manor: "Manor",
 };
+
+/* Instances sit a level above dimensions: separate maps of separate servers
+   or events, shown as browser tabs. The SMP has three worlds; the Remilia
+   Grand Ball has one, the manor (`manor` in the database, so its pins can
+   never land on an SMP world). Everything below that already worked per
+   dimension — the switcher rows, the upload form's world picker — now only
+   offers the current instance's, so an instance behaves like its own site.
+
+   Tab order is this order, and the side arrows step through it. */
+const INSTANCES = [
+  { id: "smp", label: "MiladyCraft" },
+  { id: "ball", label: "Remilia Grand Ball" },
+];
 
 /* Dimension buttons follow first appearance here, so this order is the UI
    order: Overworld, Nether, End. Neither the Nether nor the End has a
    day/night cycle, so each is a single layer and shows no style row. */
 const LAYERS = [
-  { id: "default", label: "Day", dimension: "overworld" },
-  { id: "night", label: "Night", dimension: "overworld" },
-  { id: "nether", label: "Nether", dimension: "nether" },
-  { id: "end", label: "End", dimension: "end" },
+  { id: "default", label: "Day", dimension: "overworld", instance: "smp" },
+  { id: "night", label: "Night", dimension: "overworld", instance: "smp" },
+  { id: "nether", label: "Nether", dimension: "nether", instance: "smp" },
+  { id: "end", label: "End", dimension: "end", instance: "smp" },
+  { id: "ball", label: "Manor", dimension: "manor", instance: "ball" },
 ];
 
 const layerById = (id) => LAYERS.find((l) => l.id === id);
-const dimensionsInUse = () => [...new Set(LAYERS.map((l) => l.dimension))];
+const layersOfInstance = (id) => LAYERS.filter((l) => l.instance === id);
+// Scoped to the instance on screen: another instance's worlds aren't on offer.
+const dimensionsInUse = () =>
+  [...new Set(layersOfInstance(instance).map((l) => l.dimension))];
 const layersIn = (dimension) => LAYERS.filter((l) => l.dimension === dimension);
 
 let layer = LAYERS[0].id;
 let dimension = LAYERS[0].dimension;
+let instance = LAYERS[0].instance;
 let manifest = null; // {tileSize, levels, width, height, levelInfo:[{level,cols,rows,width,height}]}
 const manifests = new Map(); // layer id -> manifest
 const renderedTiles = new Map(); // "z-x-y" -> <img>
@@ -1273,6 +1303,123 @@ likeBtn.addEventListener("pointerenter", () => {
   if (!likeBtn.disabled) playSound("HOVER");
 });
 
+/* ---- tags --------------------------------------------------------------
+   Who is in a screenshot, as RemiliaNET handles. Since RemiliaNET was
+   integrated with the server, a Minecraft name *is* the handle, so the name
+   over someone's head in game is the one to type.
+
+   Signed in, anyone can tag anyone; the backend checks the name exists on
+   RemiliaNET before storing it and records who added it. The x shows only on
+   tags this account may remove — its own, ones it added, or any on its own
+   upload — and the backend makes the same decision from the verified token,
+   so this is only about not offering a button that would fail.
+
+   Signed out with nobody tagged, the row hides rather than saying so to
+   someone who can't do anything about it. */
+let tagsShotId = null; // which shot tagMsg is talking about
+
+function say_tag(text) {
+  tagMsg.textContent = text;
+  tagMsg.hidden = !text;
+}
+
+const sameHandle = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
+
+function canRemoveTag(shot, tag) {
+  const mine = Auth.account?.handle;
+  return sameHandle(mine, tag.handle) || sameHandle(mine, tag.by)
+    || sameHandle(mine, shot.remilia_handle);
+}
+
+function renderTags(shot) {
+  // The chips are about to be replaced; a card open against one would be
+  // stranded, exactly as with the credit link.
+  hideProfileCard();
+  tagsShotId = shot.id;
+  const tags = Array.isArray(shot.tags) ? shot.tags : [];
+  const mine = Auth.account?.handle;
+
+  tagList.replaceChildren();
+  for (const tag of tags) {
+    const chip = document.createElement("span");
+    chip.className = "tag-chip";
+    const link = document.createElement("a");
+    link.className = "credit-link";
+    link.href = Auth.profileUrl(tag.handle);
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = tag.handle;
+    attachProfileCard(link, () => tag.handle);
+    chip.append(link);
+    if (Auth.account && canRemoveTag(shot, tag)) {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "tag-x";
+      x.textContent = "\u00d7";
+      x.setAttribute("aria-label", `Remove the tag for ${tag.handle}`);
+      x.title = "Remove tag";
+      x.addEventListener("click", () => changeTag(shot, tag.handle, "DELETE"));
+      chip.append(x);
+    }
+    tagList.append(chip);
+  }
+
+  tagNone.hidden = tags.length > 0;
+  tagControls.hidden = !Auth.account;
+  tagMeBtn.hidden = !mine || tags.some((t) => sameHandle(t.handle, mine));
+  tagsBox.hidden = !Auth.account && tags.length === 0;
+}
+
+/* Both directions answer with the screenshot's whole tag list, written back
+   onto the shot so stepping away and back shows it without a reload. */
+async function changeTag(shot, handle, method) {
+  if (!Auth.account) return;
+  handle = handle.trim().replace(/^[~@]/, "");
+  if (!handle) return;
+
+  for (const el of [tagMeBtn, tagAddBtn, tagInput]) el.disabled = true;
+  say_tag(method === "POST" ? "Tagging…" : "");
+  try {
+    const token = await Auth.token();
+    const url = method === "POST"
+      ? `${API}/screenshots/${shot.id}/tags`
+      : `${API}/screenshots/${shot.id}/tags/${encodeURIComponent(handle)}`;
+    const res = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+      },
+      body: method === "POST" ? JSON.stringify({ handle }) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Tagging failed (${res.status})`);
+    shot.tags = data.tags || [];
+    if (method === "POST") tagInput.value = "";
+    say_tag("");
+    playSound(method === "POST" ? "SUCCESS" : "CLICK");
+  } catch (err) {
+    playSound("ERROR");
+    say_tag(err.message);
+  } finally {
+    for (const el of [tagMeBtn, tagAddBtn, tagInput]) el.disabled = false;
+    if (openShot === shot) renderTags(shot);
+  }
+}
+
+tagMeBtn.addEventListener("click", () => {
+  if (openShot && Auth.account?.handle) changeTag(openShot, Auth.account.handle, "POST");
+});
+tagAddBtn.addEventListener("click", () => {
+  if (openShot) changeTag(openShot, tagInput.value, "POST");
+});
+tagInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && openShot) {
+    e.preventDefault();
+    changeTag(openShot, tagInput.value, "POST");
+  }
+});
+
 function renderShot(i) {
   if (openPin) openPin.setAttribute("aria-expanded", "false");
   openPin = null;
@@ -1281,7 +1428,7 @@ function renderShot(i) {
     shotIndex = -1;
     openShot = null;
     detailEmpty.hidden = false;
-    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, likeBtn, showOnMapBtn, nearby, randomBtn]) {
+    for (const el of [detailImg, shotNav, detailCaption, detailCoords, detailTaken, tagsBox, likeBtn, showOnMapBtn, nearby, randomBtn]) {
       el.hidden = true;
     }
     return;
@@ -1315,6 +1462,8 @@ function renderShot(i) {
   detailCoords.textContent = `X ${shot.x}   Z ${shot.z}`;
   renderCredit(shot);
   renderLike(shot);
+  if (shot.id !== tagsShotId) say_tag("");
+  renderTags(shot);
 
   /* Stepping is pointless with one screenshot, so the arrows go rather than
      sitting there permanently disabled — but only the stepper, not the row,
@@ -1516,6 +1665,7 @@ function renderAccount() {
   // Signing in or out changes whether the open screenshot can be liked, and
   // whether it counts as liked at all.
   if (openShot) renderLike(openShot);
+  if (openShot) renderTags(openShot);
   applyAccountTheme();
   // A base belongs to an account, so signing out has to drop it rather than
   // leave the previous person's marker on the map.
@@ -1954,6 +2104,7 @@ async function setLayer(id, { fit = false } = {}) {
 
   layer = id;
   dimension = nextDimension;
+  instance = layerById(id).instance;
   manifest = m;
   applyOrigin(dimension); // every coordinate conversion below depends on this
   localStorage.setItem("mapLayer", id);
@@ -2003,6 +2154,7 @@ function switchButton(target, { label, pressed }) {
    to offer — with only the Overworld built there's no world to choose, and
    the End has no day/night so it will have no style to choose. */
 function renderSwitchers() {
+  renderInstanceTabs();
   const dimensions = dimensionsInUse();
   const styles = layersIn(dimension);
 
@@ -2029,6 +2181,115 @@ function renderSwitchers() {
       }));
     }
   }
+}
+
+/* ---- instances -------------------------------------------------------
+   Behaves like browser tabs: each instance remembers the layer and the view
+   it was left on, and coming back restores them rather than re-fitting. The
+   map slides out in the direction of travel and the next one slides in from
+   the other side.
+
+   The slide moves #stage, not #canvas. Animating the canvas would promote it
+   to its own compositing layer at the map's full extent — the same thing
+   CLAUDE.md warns `will-change: transform` does — and it showed: rows of
+   tiles blanked out mid-slide. The stage is only ever the size of the panel,
+   and the module around it clips the slide to the panel's rounded edge. */
+
+const SLIDE_MS = 240;
+const instanceViews = new Map(); // instance id -> { layer, scale, panX, panY }
+let switchingInstance = false;
+
+function slideCanvas(from, to, easing) {
+  if (reducedMotion.matches) return Promise.resolve();
+  const anim = stage.animate(
+    [{ translate: from, opacity: from === "0px 0px" ? 1 : 0 },
+     { translate: to, opacity: to === "0px 0px" ? 1 : 0 }],
+    { duration: SLIDE_MS, easing },
+  );
+  return anim.finished.catch(() => {});
+}
+
+async function switchInstance(id, dir) {
+  if (switchingInstance || id === instance) return;
+  const target = INSTANCES.find((i) => i.id === id);
+  if (!target) return;
+  // Which way to slide, if the caller didn't say: by tab order, like Chrome.
+  const order = (x) => INSTANCES.findIndex((i) => i.id === x);
+  dir = dir || Math.sign(order(id) - order(instance)) || 1;
+
+  switchingInstance = true;
+  playSound("TRANSITION");
+  instanceViews.set(instance, { layer, scale, panX, panY });
+  const saved = instanceViews.get(id);
+  const nextLayer = saved?.layer ?? layersOfInstance(id)[0].id;
+  const w = stage.clientWidth;
+
+  try {
+    // Fetch the next manifest during the slide out, not after it.
+    const ready = manifests.has(nextLayer)
+      ? Promise.resolve()
+      : fetch(`/tiles/${nextLayer}/manifest.json`).then((r) => {
+          if (!r.ok) throw new Error(`manifest ${r.status}`);
+          return r.json();
+        }).then((m) => manifests.set(nextLayer, m));
+    await Promise.all([
+      ready,
+      slideCanvas("0px 0px", `${-dir * w}px 0px`, "cubic-bezier(.55,0,.75,.45)"),
+    ]);
+    // Hidden between the two halves, so the re-fit and the tile swap happen
+    // off screen instead of as a jump mid-slide.
+    stage.style.opacity = "0";
+    await setLayer(nextLayer, { fit: true });
+    if (saved) {
+      scale = saved.scale;
+      panX = saved.panX;
+      panY = saved.panY;
+      applyTransform();
+    }
+    renderSwitchers();
+    stage.style.opacity = "";
+    await slideCanvas(`${dir * w}px 0px`, "0px 0px", "cubic-bezier(.25,.55,.45,1)");
+  } catch (err) {
+    console.error(`Could not open the ${target.label} map:`, err);
+    stage.style.opacity = "";
+    playSound("ERROR");
+  } finally {
+    switchingInstance = false;
+  }
+}
+
+function stepInstance(dir) {
+  const i = INSTANCES.findIndex((x) => x.id === instance);
+  const next = INSTANCES[(i + dir + INSTANCES.length) % INSTANCES.length];
+  switchInstance(next.id, dir);
+}
+
+function renderInstanceTabs() {
+  const many = INSTANCES.length > 1;
+  instanceTabs.hidden = !many;
+  instPrev.hidden = !many;
+  instNext.hidden = !many;
+  instanceTabs.replaceChildren();
+  for (const inst of INSTANCES) {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "inst-tab";
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(inst.id === instance));
+    tab.textContent = inst.label;
+    tab.addEventListener("click", () => switchInstance(inst.id));
+    instanceTabs.appendChild(tab);
+  }
+  // The arrows name where they lead, since "next map" alone says little.
+  const i = INSTANCES.findIndex((x) => x.id === instance);
+  const label = (d) => INSTANCES[(i + d + INSTANCES.length) % INSTANCES.length].label;
+  instPrev.title = instPrev.ariaLabel = label(-1);
+  instNext.title = instNext.ariaLabel = label(1);
+}
+
+for (const [btn, dir] of [[instPrev, -1], [instNext, 1]]) {
+  btn.addEventListener("click", () => stepInstance(dir));
+  btn.addEventListener("pointerenter", () => playSound("HOVER"));
 }
 
 async function start() {

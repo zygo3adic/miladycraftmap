@@ -71,6 +71,11 @@
   <div id="workspace">
 
     <main class="module" id="mapModule">
+      <!-- Instances: separate maps of separate servers or events (the SMP, the
+           Remilia Grand Ball), drawn as browser tabs. Each has its own worlds,
+           pins and view; switching slides the map across like changing tab.
+           Filled by renderInstanceTabs; hidden while there is only one. -->
+      <div id="instanceTabs" role="tablist" aria-label="Map" hidden></div>
       <div class="module-header">
         <h1 class="module-title" data-mark="寰宇">World map</h1>
         <div id="dimSwitch" role="group" aria-label="Dimension" hidden></div>
@@ -114,6 +119,17 @@
             </div>
           </div>
         </div>
+        <!-- Step to the previous / next instance. Siblings of #stage rather
+             than inside it, so the slide moves the map under them while they
+             stay put. -->
+        <button id="instPrev" class="inst-arrow" type="button" hidden
+                aria-label="Previous map">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3L5 8l5 5"/></svg>
+        </button>
+        <button id="instNext" class="inst-arrow" type="button" hidden
+                aria-label="Next map">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>
+        </button>
       </div>
     </main>
 
@@ -171,6 +187,21 @@
 
           <p id="detailCoords" class="mono"></p>
           <p id="detailTaken" class="mono" hidden></p>
+          <!-- Who is in the picture. Chips link to RemiliaNET profiles; signed
+               in, you can tag yourself or anyone else by their name, and the
+               x appears on tags you're allowed to remove. -->
+          <div id="tags" hidden>
+            <span class="tags-label mono">With</span>
+            <span id="tagList"></span>
+            <span id="tagNone" class="mono" hidden>nobody tagged yet</span>
+            <span id="tagControls" hidden>
+              <button id="tagMeBtn" type="button" class="layerBtn">Tag me</button>
+              <input id="tagInput" type="text" maxlength="64" autocomplete="off"
+                     spellcheck="false" placeholder="tag someone" aria-label="Tag someone by name">
+              <button id="tagAddBtn" type="button" class="layerBtn">Tag</button>
+            </span>
+            <span id="tagMsg" class="mono" hidden></span>
+          </div>
 
           <section id="nearby" hidden>
             <h3 class="nearby-title">Nearby</h3>

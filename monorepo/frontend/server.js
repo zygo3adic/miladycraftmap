@@ -7,6 +7,11 @@ const PORT = process.env.PORT || 8080;
 const PUBLIC_DIR = path.join(import.meta.dirname, "public");
 
 const int = (value) => Number.parseInt(value ?? "0", 10) || 0;
+// An unset variable falls back to `fallback`, but an explicit "0" stays 0.
+const intOr = (value, fallback) => {
+  const n = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(n) ? n : fallback;
+};
 
 const API_URL = (process.env.API_URL || "").replace(/\/+$/, "");
 
@@ -21,6 +26,12 @@ const ORIGINS = {
   overworld: { x: int(process.env.MAP_ORIGIN_X), z: int(process.env.MAP_ORIGIN_Z) },
   nether: { x: int(process.env.NETHER_ORIGIN_X), z: int(process.env.NETHER_ORIGIN_Z) },
   end: { x: int(process.env.END_ORIGIN_X), z: int(process.env.END_ORIGIN_Z) },
+  /* The Remilia Grand Ball's manor, a separate instance rather than a world of
+     the SMP. Unlike the others its render comes from render-ftbchunks.py,
+     whose bounds are fixed by the regions that were explored (-1..0 by
+     -2..1), so the origin has a default in code. MANOR_ORIGIN_X/Z still
+     override it if the manor is ever re-rendered with different bounds. */
+  manor: { x: intOr(process.env.MANOR_ORIGIN_X, -512), z: intOr(process.env.MANOR_ORIGIN_Z, -1024) },
 };
 
 // Runtime config, so the map origins and API address can change

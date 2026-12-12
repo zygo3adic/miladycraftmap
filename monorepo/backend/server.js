@@ -212,6 +212,37 @@ await pool.query(`
   )
 `);
 
+/* Who is in a screenshot. One row per person per screenshot, keyed on the
+   handle case-insensitively so tagging someone twice is a no-op.
+
+   Anyone signed in can tag anyone — the point is that the person who took a
+   photo at the ball can say who's in it — and that is safe to allow only
+   because the handle is checked against the RemiliaNET directory before it is
+   stored (resolveHandle), and every tag records the verified account that
+   made it. Since RemiliaNET was integrated with the server, a Minecraft name
+   is the RemiliaNET handle, so the name someone sees over a head in game is
+   the one to type here.
+
+   Removing a tag is open to the person tagged, whoever added it, the
+   screenshot's uploader and the admin token (see canRemoveTag). That is what
+   makes open tagging tolerable: a wrong tag can always be undone by the one
+   person it is about.
+
+   ON DELETE CASCADE for the same reason as likes. */
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS screenshot_tags (
+    screenshot_id    INTEGER     NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+    handle           TEXT        NOT NULL,
+    tagged_by_sub    TEXT        NOT NULL,
+    tagged_by_handle TEXT,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+  )
+`);
+await pool.query(`
+  CREATE UNIQUE INDEX IF NOT EXISTS screenshot_tags_unique
+    ON screenshot_tags (screenshot_id, lower(handle))
+`);
+
 /* Where a player says their base is, for remibooru profiles to point at.
 
    Chosen by the player rather than derived from their claim: several people
@@ -737,7 +768,13 @@ app.get("/screenshots", async (req, res) => {
       `SELECT s.id, s.filename, s.x, s.z, s.caption, s.created_at, s.taken_at,
               s.dimension, s.remilia_handle,
               COUNT(l.remilia_sub)::int AS likes,
-              COALESCE(bool_or(l.remilia_sub = $1::text), false) AS liked
+              COALESCE(bool_or(l.remilia_sub = $1::text), false) AS liked,
+              -- A subquery rather than a second join: joining tags as well as
+              -- likes would multiply the rows and inflate the like count.
+              (SELECT COALESCE(json_agg(json_build_object(
+                        'handle', t.handle, 'by', t.tagged_by_handle)
+                        ORDER BY t.created_at, t.handle), '[]'::json)
+                 FROM screenshot_tags t WHERE t.screenshot_id = s.id) AS tags
          FROM screenshots s
          LEFT JOIN likes l ON l.screenshot_id = s.id
         GROUP BY s.id
@@ -759,7 +796,7 @@ const TAKEN_AT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 /* Anything unrecognised falls back to the Overworld rather than being stored
    as-is: an unknown dimension has no map to draw it on, so the pin would
    simply vanish. Extend this when a new dimension's tiles land. */
-const DIMENSIONS = new Set(["overworld", "nether", "end"]);
+const DIMENSIONS = new Set(["overworld", "nether", "end", "manor"]);
 const DEFAULT_DIMENSION = "overworld";
 
 // multipart/form-data: image (file), x, z, caption, taken_at, dimension.
@@ -953,6 +990,144 @@ app.delete("/screenshots/:id/like", likeRoute((id, sub) =>
     [id, sub]
   )
 ));
+
+/* ---- tags --------------------------------------------------------------
+   Tagging needs an account for the same reason liking does: a tag records who
+   made it, and that is what lets a bad one be traced and removed. */
+
+const MAX_TAGS = 40;
+
+/* Checks a handle exists on RemiliaNET and returns it as the directory spells
+   it, so the stored name links to a real profile with the right case. Misses
+   are cached too, briefly, since a typo tends to be retried. `undefined`
+   means RemiliaNET couldn't be asked, which is a different answer from "no
+   such account". */
+const PROFILE_TTL_MS = 10 * 60 * 1000;
+const profileCache = new Map(); // lower(handle) -> { handle|null, at }
+
+async function resolveHandle(raw) {
+  const key = raw.toLowerCase();
+  const hit = profileCache.get(key);
+  if (hit && Date.now() - hit.at < PROFILE_TTL_MS) return hit.handle;
+  try {
+    const res = await fetch(`${REMILIA_API}/users/${encodeURIComponent(raw)}`);
+    if (res.status === 404) {
+      profileCache.set(key, { handle: null, at: Date.now() });
+      return null;
+    }
+    if (!res.ok) {
+      console.error(`RemiliaNET /users returned ${res.status}`);
+      return undefined;
+    }
+    const profile = await res.json();
+    // Same two shapes fetchHandle allows for.
+    const username = profile?.user?.username ?? profile?.username;
+    const handle = HANDLE.test(username ?? "") ? username : null;
+    profileCache.set(key, { handle, at: Date.now() });
+    return handle;
+  } catch (err) {
+    console.error("Could not reach RemiliaNET to check a handle:", err);
+    return undefined;
+  }
+}
+
+async function tagsFor(id) {
+  const { rows } = await pool.query(
+    `SELECT handle, tagged_by_handle AS by FROM screenshot_tags
+      WHERE screenshot_id = $1 ORDER BY created_at, handle`,
+    [id]
+  );
+  return rows;
+}
+
+// "~handle" and "@handle" are both how people write a name, so accept them.
+const tagHandleFrom = (value) =>
+  (value ?? "").toString().trim().replace(/^[~@]/, "");
+
+app.post("/screenshots/:id/tags", async (req, res) => {
+  const account = await verifyAccount(req);
+  if (!account) return res.status(401).json({ error: "Sign in to tag people" });
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const raw = tagHandleFrom(req.body?.handle);
+  if (!HANDLE.test(raw)) return res.status(400).json({ error: "That isn't a RemiliaNET name" });
+
+  // Tagging yourself needs no lookup: the token already proved the handle.
+  const own = account.handle && account.handle.toLowerCase() === raw.toLowerCase();
+  const handle = own ? account.handle : await resolveHandle(raw);
+  if (handle === undefined) {
+    return res.status(502).json({ error: "Couldn't reach RemiliaNET to check that name" });
+  }
+  if (handle === null) {
+    return res.status(404).json({ error: `No RemiliaNET account called ${raw}` });
+  }
+
+  try {
+    const { rows: [{ n }] } = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM screenshot_tags WHERE screenshot_id = $1`,
+      [id]
+    );
+    if (n >= MAX_TAGS) return res.status(409).json({ error: "That screenshot has as many tags as it can take" });
+
+    await pool.query(
+      `INSERT INTO screenshot_tags (screenshot_id, handle, tagged_by_sub, tagged_by_handle)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT DO NOTHING`,
+      [id, handle, account.sub, account.handle ?? null]
+    );
+    res.json({ tags: await tagsFor(id) });
+  } catch (err) {
+    if (err.code === "23503") return res.status(404).json({ error: "Not found" });
+    console.error("POST /screenshots/:id/tags failed:", err);
+    res.status(500).json({ error: "Could not save that tag" });
+  }
+});
+
+/* The person tagged, whoever tagged them, the uploader, or the admin. Decided
+   from the verified account and the stored rows, never from anything the
+   request claims. */
+function canRemoveTag(account, tag, shot, admin) {
+  if (admin) return true;
+  if (!account) return false;
+  const mine = account.handle?.toLowerCase();
+  return (mine && mine === tag.handle.toLowerCase())
+    || tag.tagged_by_sub === account.sub
+    || (shot.remilia_sub && shot.remilia_sub === account.sub);
+}
+
+app.delete("/screenshots/:id/tags/:handle", async (req, res) => {
+  const account = await verifyAccount(req);
+  const admin = isAdmin(req);
+  if (!account && !admin) return res.status(401).json({ error: "Sign in to remove a tag" });
+  const id = Number.parseInt(req.params.id, 10);
+  const handle = tagHandleFrom(req.params.handle);
+  if (!Number.isInteger(id) || !HANDLE.test(handle)) {
+    return res.status(400).json({ error: "Invalid tag" });
+  }
+
+  try {
+    const { rows: [tag] } = await pool.query(
+      `SELECT t.handle, t.tagged_by_sub, s.remilia_sub
+         FROM screenshot_tags t JOIN screenshots s ON s.id = t.screenshot_id
+        WHERE t.screenshot_id = $1 AND lower(t.handle) = lower($2)`,
+      [id, handle]
+    );
+    // Already gone answers with the current list, so a retry is harmless.
+    if (!tag) return res.json({ tags: await tagsFor(id) });
+    if (!canRemoveTag(account, tag, tag, admin)) {
+      return res.status(403).json({ error: "Only the person tagged, whoever tagged them or the uploader can remove that" });
+    }
+    await pool.query(
+      `DELETE FROM screenshot_tags WHERE screenshot_id = $1 AND lower(handle) = lower($2)`,
+      [id, handle]
+    );
+    res.json({ tags: await tagsFor(id) });
+  } catch (err) {
+    console.error("DELETE /screenshots/:id/tags failed:", err);
+    res.status(500).json({ error: "Could not remove that tag" });
+  }
+});
 
 app.use((err, req, res, next) => {
   console.error(err);
