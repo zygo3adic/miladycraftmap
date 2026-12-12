@@ -15,6 +15,8 @@ function applyOrigin(dimension) {
 }
 
 const MAX_SCALE = 8;
+// Matches the backend's MAX_TAGS, so the form stops where the server would.
+const MAX_FORM_TAGS = 40;
 const TILE_MARGIN = 1; // extra tiles to prefetch past the viewport edge
 
 const stage = document.getElementById("stage");
@@ -48,6 +50,12 @@ const tagNone = document.getElementById("tagNone");
 const tagControls = document.getElementById("tagControls");
 const tagMeBtn = document.getElementById("tagMeBtn");
 const tagInput = document.getElementById("tagInput");
+const formTags = document.getElementById("formTags");
+const formTagList = document.getElementById("formTagList");
+const formTagInput = document.getElementById("formTagInput");
+const formTagMeBtn = document.getElementById("formTagMeBtn");
+const formTagAddBtn = document.getElementById("formTagAddBtn");
+const formTagMsg = document.getElementById("formTagMsg");
 const tagAddBtn = document.getElementById("tagAddBtn");
 const tagMsg = document.getElementById("tagMsg");
 const profileCard = document.getElementById("profileCard");
@@ -1808,6 +1816,7 @@ function renderFormAccount() {
   formAccount.hidden = !Auth.enabled;
   if (!Auth.enabled) return;
   formAccount.textContent = `Posting as ${Auth.account?.handle || DEFAULT_PLAYER}`;
+  renderFormTags();
 }
 
 signInBtn.addEventListener("click", () => {
@@ -2051,6 +2060,114 @@ fileInput.addEventListener("change", () => {
   coordHint.hidden = found.length === 0;
 });
 
+/* ---- tagging while uploading ------------------------------------------
+   The same tags the viewer adds afterwards, collected before the screenshot
+   exists. Each name is looked up on RemiliaNET as it's added, so a typo is
+   caught while the person is still at the form rather than after the upload,
+   and the directory's own spelling is what's kept. The backend checks every
+   one again when they're posted — this lookup is for the person typing, not
+   for trust. */
+let formTagHandles = [];
+let formTagBusy = false;
+
+function sayFormTag(text) {
+  formTagMsg.textContent = text;
+  formTagMsg.hidden = !text;
+}
+
+function renderFormTags() {
+  const mine = Auth.account?.handle;
+  formTags.hidden = !Auth.account;
+  formTagList.replaceChildren();
+  for (const handle of formTagHandles) {
+    const chip = document.createElement("span");
+    chip.className = "tag-chip";
+    const name = document.createElement("span");
+    name.textContent = handle;
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "tag-x";
+    x.textContent = "\u00d7";
+    x.setAttribute("aria-label", `Don't tag ${handle}`);
+    x.addEventListener("click", () => {
+      formTagHandles = formTagHandles.filter((h) => h !== handle);
+      playSound("CLICK");
+      renderFormTags();
+    });
+    chip.append(name, x);
+    formTagList.append(chip);
+  }
+  formTagMeBtn.hidden = !mine || formTagHandles.some((h) => sameHandle(h, mine));
+  for (const el of [formTagMeBtn, formTagAddBtn, formTagInput]) el.disabled = formTagBusy;
+}
+
+async function addFormTag(raw) {
+  const handle = raw.trim().replace(/^[~@]/, "");
+  if (!handle || formTagBusy) return;
+  if (formTagHandles.some((h) => sameHandle(h, handle))) {
+    formTagInput.value = "";
+    return sayFormTag(`${handle} is already tagged.`);
+  }
+  if (formTagHandles.length >= MAX_FORM_TAGS) return sayFormTag("That's as many people as one screenshot can take.");
+
+  let spelled = handle;
+  // Your own handle came from a verified token; anyone else is looked up.
+  if (!sameHandle(handle, Auth.account?.handle)) {
+    formTagBusy = true;
+    renderFormTags();
+    sayFormTag("Checking…");
+    const profile = await fetchProfile(handle);
+    formTagBusy = false;
+    if (!profile) {
+      renderFormTags();
+      playSound("ERROR");
+      return sayFormTag(`No RemiliaNET account called ${handle}.`);
+    }
+    spelled = profile.username || handle;
+  } else {
+    spelled = Auth.account.handle;
+  }
+  formTagHandles.push(spelled);
+  formTagInput.value = "";
+  sayFormTag("");
+  playSound("CLICK");
+  renderFormTags();
+}
+
+formTagMeBtn.addEventListener("click", () => {
+  if (Auth.account?.handle) addFormTag(Auth.account.handle);
+});
+formTagAddBtn.addEventListener("click", () => addFormTag(formTagInput.value));
+formTagInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addFormTag(formTagInput.value);
+  }
+});
+
+/* Posted one at a time once the upload has an id, through the same route the
+   viewer uses — so the checks, the cap and who-may-remove are all unchanged.
+   Answers with the handles that didn't stick; the screenshot is already up by
+   then, so a failed tag is reported, never a reason to fail the upload. */
+async function postFormTags(shotId, handles) {
+  const failed = [];
+  const token = await Auth.token();
+  if (!token) return handles;
+  for (const handle of handles) {
+    try {
+      const res = await fetch(`${API}/screenshots/${shotId}/tags`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ handle }),
+      });
+      if (!res.ok) failed.push(handle);
+    } catch {
+      failed.push(handle);
+    }
+  }
+  return failed;
+}
+
 function say(text, kind) {
   formMsg.textContent = text;
   formMsg.className = kind || "";
@@ -2088,10 +2205,20 @@ submitBtn.addEventListener("click", async () => {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
 
+    const failedTags = formTagHandles.length && data.id != null
+      ? await postFormTags(data.id, formTagHandles)
+      : [];
+
     playSound("SUCCESS");
-    say("Added to the map.", "ok");
+    say(failedTags.length
+      ? `Added to the map, but couldn't tag ${failedTags.join(", ")}. You can tag them from the viewer.`
+      : "Added to the map.", "ok");
     fileInput.value = "";
     captionInput.value = "";
+    formTagHandles = [];
+    formTagInput.value = "";
+    sayFormTag("");
+    renderFormTags();
     setFormPreview(null); // back to the decoration, ready for the next one
     // Clear alongside the file input, or the next upload inherits it.
     takenAt = null;
