@@ -1195,6 +1195,17 @@ second join alongside likes would multiply rows and inflate the like count.
   that fails after the upload is reported in the form message, never a reason
   to fail an upload that already succeeded. `MAX_FORM_TAGS` in `app.js`
   mirrors the backend's `MAX_TAGS`.
+- **"Find a person"** is a tab beside Nearby under the screenshot
+  (`#sideTabs`, styled like the instance tabs; the user asked for it there,
+  "like chrome tabs"). It lists every photo on the current map a handle is
+  tagged in *or* posted, as Nearby-style thumbnails. It **searches, it
+  doesn't filter**: `shots`, the pins and the viewer's stepper stay whole,
+  and a result opens like a nearby thumbnail. Substring match through
+  `cleanHandle`, suggestions from the handles on this map. The query is kept
+  in the URL as `?who=` (`history.replaceState`), and a link carrying it
+  opens on that tab, so "all my ball photos" is shareable. The `#nearby`
+  section therefore stays visible with a single screenshot. Frontend only:
+  `GET /screenshots` already sends every tag.
 
 ## Decisions already made
 

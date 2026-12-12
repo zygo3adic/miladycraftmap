@@ -79,6 +79,13 @@ const nearbyList = document.getElementById("nearbyList");
 
 const form = document.getElementById("form");
 const detailEmpty = document.getElementById("detailEmpty");
+const whoInput = document.getElementById("whoInput");
+const whoList = document.getElementById("whoList");
+const whoHint = document.getElementById("whoHint");
+const whoResults = document.getElementById("whoResults");
+const tabNearby = document.getElementById("tabNearby");
+const tabPeople = document.getElementById("tabPeople");
+const peoplePane = document.getElementById("peoplePane");
 const shotNav = document.getElementById("shotNav");
 const shotSteps = document.getElementById("shotSteps");
 const shotPos = document.getElementById("shotPos");
@@ -1717,7 +1724,19 @@ function renderNearby(shot) {
     .slice(0, NEARBY_MAX);
 
   nearbyList.replaceChildren();
-  nearby.hidden = others.length === 0;
+  // The section also holds the person search, so it stays up with only one
+  // screenshot; the Nearby tab just says there's nothing else yet.
+  nearby.hidden = false;
+  if (!others.length) {
+    const hint = document.createElement("p");
+    hint.className = "mono nearby-none";
+    hint.textContent = "Nothing else on this map yet.";
+    nearbyList.append(hint);
+  }
+  // Whichever search result is the screenshot now open gets the outline.
+  for (const item of whoResults.children) {
+    item.classList.toggle("is-open", item.dataset.id === String(shot.id));
+  }
 
   for (const { shot: s, dist } of others) {
     const item = document.createElement("button");
@@ -2455,11 +2474,133 @@ submitBtn.addEventListener("click", async () => {
 
    `keepOpen` holds the viewer on the same screenshot across a reload; a
    dimension change passes false, since that shot isn't in this world. */
+/* ---- nearby / find a person tabs ---------------------------------------
+   Two tabs under the screenshot, like the map's instance tabs. "Find a
+   person" lists every photo on the current map that a handle is tagged in or
+   posted — a substring match, through cleanHandle so `~fin` works, with the
+   handles already on this map as suggestions. It searches rather than
+   filtering `shots`: the map, the viewer and its stepper stay whole, and
+   clicking a result opens it like a nearby thumbnail does. The query lives
+   in the URL as ?who=, so "all my ball photos" is a link someone can share,
+   and a link with it opens on this tab. */
+let who = "";
+
+function involves(shot) {
+  const q = who.toLowerCase();
+  const hit = (h) => Boolean(h) && h.toLowerCase().includes(q);
+  return hit(shot.remilia_handle) || (shot.tags || []).some((t) => hit(t.handle));
+}
+
+function renderWhoSuggestions(list) {
+  const names = new Map();
+  for (const s of list) {
+    for (const h of [s.remilia_handle, ...(s.tags || []).map((t) => t.handle)]) {
+      if (h) names.set(h.toLowerCase(), h);
+    }
+  }
+  whoList.replaceChildren(...[...names.values()]
+    .sort((a, b) => a.localeCompare(b))
+    .map((h) => Object.assign(document.createElement("option"), { value: h })));
+}
+
+function setSideTab(name) {
+  const people = name === "people";
+  tabNearby.setAttribute("aria-selected", String(!people));
+  tabPeople.setAttribute("aria-selected", String(people));
+  nearbyList.hidden = people;
+  peoplePane.hidden = !people;
+}
+tabNearby.addEventListener("click", () => {
+  playSound("CLICK");
+  setSideTab("nearby");
+});
+tabPeople.addEventListener("click", () => {
+  playSound("CLICK");
+  setSideTab("people");
+  whoInput.focus();
+});
+
+function renderWhoResults() {
+  whoResults.replaceChildren();
+  if (!who) {
+    whoHint.textContent = "Type a handle to see every photo they're in or posted.";
+    return;
+  }
+  const found = shots.filter(involves);
+  whoHint.textContent = found.length
+    ? `${found.length} photo${found.length === 1 ? "" : "s"} with ${who}`
+    : `No photos with ${who} on this map yet.`;
+  for (const s of found) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "nearby-item";
+    item.dataset.id = String(s.id);
+    if (openShot && openShot.id === s.id) item.classList.add("is-open");
+    item.title = s.caption || `Screenshot at ${s.x}, ${s.z}`;
+    item.addEventListener("click", () => {
+      playSound("TRANSITION");
+      showShot(shots.indexOf(s));
+    });
+    item.addEventListener("pointerenter", () => {
+      playSound("HOVER");
+      preload(s);
+    });
+    const thumb = document.createElement("img");
+    thumb.className = "nearby-thumb";
+    thumb.alt = item.title;
+    thumb.draggable = false;
+    thumb.loading = "lazy";
+    thumb.decoding = "async";
+    setImgSrc(thumb, thumbUrl(s.filename), () => setImgSrc(thumb, imageUrl(s.filename)));
+    const label = document.createElement("span");
+    label.className = "nearby-dist mono";
+    label.textContent = s.caption || DEFAULT_CAPTION;
+    item.append(thumb, label);
+    whoResults.appendChild(item);
+  }
+}
+
+function setWho(raw) {
+  const next = cleanHandle(raw);
+  if (next === who) return;
+  who = next;
+  const url = new URL(location.href);
+  if (who) url.searchParams.set("who", who);
+  else url.searchParams.delete("who");
+  history.replaceState(history.state, "", url);
+  renderWhoResults();
+}
+
+let whoTimer = 0;
+whoInput.addEventListener("input", () => {
+  clearTimeout(whoTimer);
+  // Picking a suggestion should apply at once; typing waits a beat.
+  const picked = [...whoList.options].some((o) => o.value === whoInput.value);
+  whoTimer = setTimeout(() => setWho(whoInput.value), picked ? 0 : 200);
+});
+whoInput.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    whoInput.value = "";
+    setWho("");
+  }
+});
+
+{
+  const fromUrl = new URLSearchParams(location.search).get("who");
+  if (fromUrl) {
+    who = cleanHandle(fromUrl);
+    whoInput.value = who;
+    setSideTab("people");
+  }
+}
+
 function applyDimensionFilter({ keepOpen = true } = {}) {
   // Rows written before the dimension column are Overworld, and the backend
   // defaults the column, but a cached response could still lack the field.
   shots = allShots.filter((s) => (s.dimension || "overworld") === dimension);
   renderPins(shots);
+  renderWhoSuggestions(shots);
+  renderWhoResults();
   // Claims are per world too, and their positions depend on this world's
   // origin, so they're redrawn on the same pass as the pins.
   renderClaims();

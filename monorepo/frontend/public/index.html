@@ -217,9 +217,24 @@
             <span id="tagMsg" class="mono" hidden></span>
           </div>
 
+          <!-- Two tabs under the screenshot, styled like the map's instance
+               tabs: the closest shots, or a search for someone's photos. -->
           <section id="nearby" hidden>
-            <h3 class="nearby-title">Nearby</h3>
-            <div id="nearbyList"></div>
+            <div id="sideTabs" role="tablist" aria-label="More screenshots">
+              <button id="tabNearby" class="side-tab" type="button" role="tab"
+                      aria-selected="true" aria-controls="nearbyList">Nearby</button>
+              <button id="tabPeople" class="side-tab" type="button" role="tab"
+                      aria-selected="false" aria-controls="peoplePane">Find a person</button>
+            </div>
+            <div id="nearbyList" role="tabpanel" aria-labelledby="tabNearby"></div>
+            <div id="peoplePane" role="tabpanel" aria-labelledby="tabPeople" hidden>
+              <input id="whoInput" type="search" maxlength="64" autocomplete="off"
+                     spellcheck="false" placeholder="reminet handle" list="whoList"
+                     aria-label="Find photos a RemiliaNET handle is in or posted">
+              <datalist id="whoList"></datalist>
+              <p id="whoHint" class="mono"></p>
+              <div id="whoResults"></div>
+            </div>
           </section>
 
           <p id="detailEmpty" class="empty-hint" hidden>
