@@ -905,6 +905,21 @@ button.close:active { transform: none; box-shadow: none; }
 }
 /* Muted so the placeholder doesn't read as a title someone actually chose. */
 #detailCaption.is-untitled { color: var(--text-muted); }
+
+/* The admin caption editor takes the caption's place at the same size. */
+#captionEdit {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 8px;
+  font-family: var(--sans);
+  font-size: 17px;
+  color: var(--text);
+  background: var(--input-bg);
+  border: var(--border-width) solid var(--accent);
+  border-radius: 6px;
+  outline: none;
+  box-shadow: 0 0 0 3px hsla(var(--theme-h), 60%, 45%, 0.18);
+}
 .mono {
   margin: 0;
   font-family: var(--sans);
