@@ -118,6 +118,17 @@
               <p id="pinPreviewCoords" class="mono"></p>
             </div>
           </div>
+
+          <!-- Opened by a numbered cluster bubble: every screenshot in the
+               pile, so pins too close to separate are still each reachable.
+               Inside #stage like #pinPreview, but clickable. -->
+          <div id="clusterList" class="module" hidden>
+            <div class="module-header">
+              <span class="module-title" id="clusterListTitle"></span>
+              <button id="clusterZoom" type="button" class="layerBtn">Zoom in</button>
+            </div>
+            <div class="module-body" id="clusterItems"></div>
+          </div>
         </div>
         <!-- Step to the previous / next instance. Siblings of #stage rather
              than inside it, so the slide moves the map under them while they
