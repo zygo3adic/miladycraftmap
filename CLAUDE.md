@@ -145,12 +145,17 @@ not visit the realm's end-session endpoint: signing out of a map shouldn't sign
 you out of RemiliaNET everywhere, and a global logout would need its own
 separately-registered post-logout URI.
 
-**Nothing maps a Minecraft name to a RemiliaNET account.** `POST
-/directory/resolve` accepts only `handle`, `x_handle`, `github` and `discord`,
-and `GET /users/{username}` returns no linked external accounts. So a Minecraft
-name can never become a profile link — the guess would credit whoever happens
-to hold the matching handle, who may be a different real person. This is why
-filename name-parsing was removed rather than kept alongside.
+**Since December 2026 a Minecraft name *is* the RemiliaNET handle.**
+RemiliaNET was integrated with the MiladyCraft server, so the name over
+someone's head in game is their handle (the user confirmed this). Before that,
+nothing mapped one to the other — `POST /directory/resolve` accepts only
+`handle`, `x_handle`, `github` and `discord` — and a guess would have credited
+whoever happened to hold the matching handle. That history is why filename
+name-parsing was removed, and it stays removed: a filename is still
+client-supplied text that anyone can rename, so it proves nothing about who
+*uploaded*. What the integration does make sound is typing a name you saw in
+game to tag someone (see *Tags*), because that handle is checked against the
+directory before it's stored.
 
 Profile pages are `https://www.remilia.net/~<handle>` — note the tilde, which
 belongs to the URL and is never shown beside a name. Every RemiliaNET URL is
@@ -543,6 +548,7 @@ by `make-tiles.py`. Four are committed:
 | `default`, `night` | 12288 x 12288 | 3074 | `-6144 / -6144` |
 | `nether` | 11360 x 11360 | 2748 | `-5680 / -5680` |
 | `end` | 11328 x 11328 | 2748 | `-5664 / -5664` |
+| `ball` (manor) | 464 x 576 | 13 | `-256 / -448` |
 
 **The overworld's bounds changed once already**, which is the thing to
 remember before assuming any number here is fixed. It was 11360 at
@@ -683,6 +689,45 @@ origin here is chunk-aligned — `-6144/16 = -384`, `-5680/16 = -355`,
 `-5664/16 = -354` — which is a useful sanity check, since an origin that
 isn't a multiple of 16 is usually a misread and offsets every pin in that
 world.
+
+### Instances
+
+An **instance** is a whole separate map — a different server or event —
+one level above dimensions. `INSTANCES` at the top of `app.js` lists them and
+every `LAYERS` entry names its `instance`. Two exist: `smp` (Overworld, Nether,
+End) and `ball`, the **Remilia Grand Ball**, held in December 2026 on a
+separate manor map. They're shown as browser-style tabs along the top of the
+map panel (`#instanceTabs`) with arrows on the stage's left and right edges
+(`#instPrev`/`#instNext`); switching slides the map out in the direction of
+travel and the next one in from the other side.
+
+- **An instance is just a set of dimensions**, so pins, origins and the upload
+  form all keep working per dimension. The ball's world is `manor` in the
+  database, the backend's `DIMENSIONS` and the frontend's `ORIGINS`, so a ball
+  photo can never land on an SMP world. `dimensionsInUse()` is scoped to the
+  current instance, which is what keeps the switcher rows and the upload
+  form's world picker from offering another instance's worlds.
+- **Tabs remember their state** like browser tabs: `instanceViews` keeps each
+  instance's layer, zoom and pan, and coming back restores them instead of
+  re-fitting.
+- **The slide animates `#stage`, never `#canvas`.** Animating the canvas
+  promotes it to a compositing layer at full map extent (the same failure as
+  `will-change: transform` above) and visibly blanked rows of tiles mid-slide.
+  The arrows are siblings of `#stage` so they stay put, and
+  `#mapModule > .module-body` clips the slide.
+- The manor render comes from **`render-ftbchunks.py`**, not JourneyMap: it
+  stitches the FTB Chunks client cache (`.minecraft/local/ftbchunks/data/
+  <server>/miladycraft_manor/`) into one PNG, cropped to the manor grounds
+  with its box argument (`-256 -448 208 128`, framed by the user: pond to the
+  bottom of the road loop). Unexplored corners inside the box fill with snow. Block colours are an
+  approximation from block names, since the game's textures aren't available
+  offline. Its origin has a code default in `frontend/server.js`
+  (`MANOR_ORIGIN_X/Z` override it), which must match that box.
+
+Adding another instance: render it, `make-tiles.py` it into
+`tiles/<layer>/`, add an `INSTANCES` entry and its `LAYERS` with a new
+dimension, then that dimension to `DIMENSION_LABELS`, the backend's
+`DIMENSIONS`, `ORIGINS` and `LAYER_FOR_DIMENSION` in `frontend/api.js`.
 
 ### Regenerating from a JourneyMap export
 
@@ -1094,6 +1139,28 @@ picture freezes — check `F3`+`A` and the renderer setting first.
 The other programs in that folder (`shop.lua`, `reactor.lua`,
 `pinfeed.lua`, `survey.lua`) are server toys and touch nothing here except
 `pinfeed.lua`, which polls `/screenshots` the same way.
+
+## Tags
+
+People in a screenshot are tagged by RemiliaNET handle (`screenshot_tags`,
+one row per person per screenshot, unique on `lower(handle)`). `GET
+/screenshots` carries them as `tags: [{handle, by}]` — via a subquery, since a
+second join alongside likes would multiply rows and inflate the like count.
+
+- **Anyone signed in can tag anyone**, by the name they saw in game. That is
+  tolerable only because `POST /screenshots/:id/tags` checks the handle
+  against RemiliaNET (`resolveHandle`, cached, misses included) and stores the
+  directory's own spelling, and every row records the verified account that
+  added it. Tagging yourself skips the lookup — the token already proved it.
+- **Removing** is open to the person tagged, whoever tagged them, the
+  screenshot's uploader, and the admin token (`canRemoveTag`, decided from the
+  verified token and stored subs, never from the request). The page shows the
+  × by the same rule, compared by handle, purely so it doesn't offer a button
+  that would fail.
+- Tagging needs an account, like liking, for the same reason: a tag has to
+  belong to someone to be traceable. Signed out, tags still show, and the row
+  hides entirely when there are none.
+- Capped at `MAX_TAGS` per screenshot.
 
 ## Decisions already made
 

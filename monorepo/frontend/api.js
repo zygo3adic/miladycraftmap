@@ -44,6 +44,7 @@ const LAYER_FOR_DIMENSION = {
   overworld: "default",
   nether: "nether",
   end: "end",
+  manor: "ball",
 };
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
