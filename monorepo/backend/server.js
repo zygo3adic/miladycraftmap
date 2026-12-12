@@ -1063,7 +1063,12 @@ async function tagsFor(id) {
 
 // "~handle" and "@handle" are both how people write a name, so accept them.
 const tagHandleFrom = (value) =>
-  (value ?? "").toString().trim().replace(/^[~@]/, "");
+  (value ?? "").toString().trim()
+    // Same clean-up as the page's cleanHandle: a pasted profile link, the
+    // URL's tilde, an @ or stray spaces all name the same account.
+    .replace(/^(?:https?:\/\/)?(?:www\.)?remilia\.net\//i, "")
+    .replace(/^[\s~@]+/, "")
+    .replace(/[\s/]+$/, "");
 
 app.post("/screenshots/:id/tags", async (req, res) => {
   const account = await verifyAccount(req);

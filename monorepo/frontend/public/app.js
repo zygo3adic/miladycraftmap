@@ -1332,6 +1332,15 @@ function say_tag(text) {
   tagMsg.hidden = !text;
 }
 
+/* People type a handle the way they've seen it written: with the profile
+   URL's tilde, an @, stray spaces, or a whole pasted profile link. All of
+   those mean the same account, so they're stripped rather than rejected.
+   The backend does the same, since it can't trust the page to have. */
+const cleanHandle = (raw) => String(raw ?? "").trim()
+  .replace(/^(?:https?:\/\/)?(?:www\.)?remilia\.net\//i, "")
+  .replace(/^[\s~@]+/, "")
+  .replace(/[\s/]+$/, "");
+
 const sameHandle = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
 
 function canRemoveTag(shot, tag) {
@@ -1383,7 +1392,7 @@ function renderTags(shot) {
    onto the shot so stepping away and back shows it without a reload. */
 async function changeTag(shot, handle, method) {
   if (!Auth.account) return;
-  handle = handle.trim().replace(/^[~@]/, "");
+  handle = cleanHandle(handle);
   if (!handle) return;
 
   for (const el of [tagMeBtn, tagAddBtn, tagInput]) el.disabled = true;
@@ -2102,7 +2111,7 @@ function renderFormTags() {
 }
 
 async function addFormTag(raw) {
-  const handle = raw.trim().replace(/^[~@]/, "");
+  const handle = cleanHandle(raw);
   if (!handle || formTagBusy) return;
   if (formTagHandles.some((h) => sameHandle(h, handle))) {
     formTagInput.value = "";
