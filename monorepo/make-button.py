@@ -299,18 +299,17 @@ def card_480x300(world, logo):
     beside other projects' cards, where an animated one would be the only
     thing moving."""
     W, H = 480, 300
-    font = ImageFont.truetype(FONT_TTF, 54)
-    small = ImageFont.truetype(FONT_TTF, 19)
+    font = ImageFont.truetype(FONT_TTF, 52)
     # The level-4 world is 768px across; take the middle, where the builds are.
     cx, cy = world.width // 2, world.height // 2
     f = darken(world.crop((cx - W // 2, cy - H // 2, cx + W // 2, cy + H // 2)), 0.62)
     d = ImageDraw.Draw(f)
     icon = logo.resize((112, 112), Image.Resampling.NEAREST)
-    f.paste(icon, ((W - 112) // 2, 34), icon)
+    f.paste(icon, ((W - 112) // 2, 52), icon)
 
-    title = "MiladyCraft"
+    title = "Miladycraft Map"
     tw = int(font.getlength(title))
-    tx, ty = (W - tw) // 2, 150
+    tx, ty = (W - tw) // 2, 176
     mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(mask).text((tx, ty), title, font=font, fill=255)
     grad = Image.new("RGB", (W, H))
@@ -320,12 +319,6 @@ def card_480x300(world, logo):
     for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (2, 2), (3, 3)):
         d.text((tx + dx, ty + dy), title, font=font, fill=BLACK)
     f.paste(grad, (0, 0), mask)
-
-    line = "screenshots pinned where they were taken"
-    lw = int(small.getlength(line))
-    lx, ly = (W - lw) // 2, 238
-    d.rectangle([lx - 10, ly - 4, lx + lw + 10, ly + 24], fill=(20, 0, 30), outline=(255, 160, 225))
-    d.text((lx, ly), line, font=small, fill=(255, 180, 230))
 
     sparkle(f, 120, 60, 3)
     sparkle(f, 372, 92, 2)
