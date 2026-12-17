@@ -2,8 +2,9 @@
 
     python make-button.py
 
-Writes frontend/public/button/miladycraft-88x31.gif, miladycraft-468x60.gif
-and miladycraft-600x90.gif (sized for a remibooru profile link). The backgrounds are cut from the real level-4 tiles,
+Writes frontend/public/button/miladycraft-88x31.gif, miladycraft-468x60.gif,
+miladycraft-600x90.gif (sized for a remibooru profile link) and
+miladycraft-480x300.png (the picture on the 777.network hub's front page). The backgrounds are cut from the real level-4 tiles,
 so rerun this if the map is re-rendered.
 """
 
@@ -292,6 +293,47 @@ def banner_600x90(world, logo):
     save_gif(frames, durations, os.path.join(OUT, "miladycraft-600x90.gif"))
 
 
+def card_480x300(world, logo):
+    """The picture for the 777.network hub's front page, which asks for about
+    480x300 and at most 400KB. Static rather than a GIF: it sits in a grid
+    beside other projects' cards, where an animated one would be the only
+    thing moving."""
+    W, H = 480, 300
+    font = ImageFont.truetype(FONT_TTF, 54)
+    small = ImageFont.truetype(FONT_TTF, 19)
+    # The level-4 world is 768px across; take the middle, where the builds are.
+    cx, cy = world.width // 2, world.height // 2
+    f = darken(world.crop((cx - W // 2, cy - H // 2, cx + W // 2, cy + H // 2)), 0.62)
+    d = ImageDraw.Draw(f)
+    icon = logo.resize((112, 112), Image.Resampling.NEAREST)
+    f.paste(icon, ((W - 112) // 2, 34), icon)
+
+    title = "MiladyCraft"
+    tw = int(font.getlength(title))
+    tx, ty = (W - tw) // 2, 150
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).text((tx, ty), title, font=font, fill=255)
+    grad = Image.new("RGB", (W, H))
+    gd = ImageDraw.Draw(grad)
+    for y in range(H):
+        gd.line([(0, y), (W, y)], fill=GOLD[min(6, max(0, (y - ty - 12) * 7 // 48))])
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (2, 2), (3, 3)):
+        d.text((tx + dx, ty + dy), title, font=font, fill=BLACK)
+    f.paste(grad, (0, 0), mask)
+
+    line = "screenshots pinned where they were taken"
+    lw = int(small.getlength(line))
+    lx, ly = (W - lw) // 2, 238
+    d.rectangle([lx - 10, ly - 4, lx + lw + 10, ly + 24], fill=(20, 0, 30), outline=(255, 160, 225))
+    d.text((lx, ly), line, font=small, fill=(255, 180, 230))
+
+    sparkle(f, 120, 60, 3)
+    sparkle(f, 372, 92, 2)
+    sparkle(f, 410, 40, 3)
+    bevel(f)
+    f.save(os.path.join(OUT, "miladycraft-480x300.png"), optimize=True)
+
+
 def bevel_rect(d, x0, y0, x1, y1):
     d.rectangle([x0, y0, x1, y1], outline=BLACK)
     d.line([(x0 + 1, y0 + 1), (x1 - 1, y0 + 1)], fill=(255, 140, 140))
@@ -307,3 +349,4 @@ if __name__ == "__main__":
     button_88x31(world, logo)
     banner_468x60(world, logo)
     banner_600x90(world, logo)
+    card_480x300(world, logo)

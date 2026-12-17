@@ -1155,6 +1155,124 @@ app.delete("/screenshots/:id/tags/:handle", async (req, res) => {
   }
 });
 
+/* ---- 777.network hub -------------------------------------------------
+   The hub (sevensevenseven.net) lists remilia.net games and sites and shows,
+   next to people's names elsewhere, which of them they're on right now. For
+   that it needs a report from *our server*, holding a key, of who is here.
+
+   "Here" means a signed-in visitor with the page open: the page pings
+   POST /presence while it's visible, and every HUB_REPORT_MS this sends the
+   hub every handle seen within HUB_SEEN_MS. Only verified accounts count —
+   the handle comes from the token, never the body — and only handles go out,
+   which is all the hub accepts anyway. The hub drops a name 150s after the
+   last report that listed it, so a closed tab falls off on its own.
+
+   HUB_KEY unset turns all of it off, the same way REMILIA_CLIENT_ID does for
+   sign-in: no reports, and the page hides the hide switch. The key never
+   leaves this process. */
+
+const HUB_URL = (process.env.HUB_URL ?? "https://sevensevenseven.net").replace(/\/+$/, "");
+const HUB_KEY = process.env.HUB_KEY ?? "";
+const HUB_REPORT_MS = 60_000;
+// Twice the page's ping interval, so one late ping doesn't blink someone off.
+const HUB_SEEN_MS = 90_000;
+const HUB_TIMEOUT_MS = 10_000;
+// The hub's own handle rule: lower case, 1-40 of a-z 0-9 _ . -
+const HUB_HANDLE = /^[a-z0-9_.-]{1,40}$/;
+
+const seen = new Map(); // lower-case handle -> last ping (ms)
+
+function hubFetch(pathname, init = {}) {
+  return fetch(`${HUB_URL}${pathname}`, {
+    ...init,
+    headers: {
+      authorization: `Bearer ${HUB_KEY}`,
+      "content-type": "application/json",
+      ...init.headers,
+    },
+    signal: AbortSignal.timeout(HUB_TIMEOUT_MS),
+  });
+}
+
+// Log a failing hub once, not every minute, and say when it recovers.
+let hubFailing = false;
+
+async function reportPresence() {
+  const cutoff = Date.now() - HUB_SEEN_MS;
+  for (const [handle, at] of seen) if (at < cutoff) seen.delete(handle);
+  const here = [...seen.keys()];
+  try {
+    const res = await hubFetch("/api/presence", {
+      method: "POST",
+      body: JSON.stringify({ here }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 401 ? " (HUB_KEY wrong or switched off)" : ""}`);
+    if (hubFailing) console.log("777.network presence report recovered");
+    hubFailing = false;
+  } catch (err) {
+    if (!hubFailing) console.error("777.network presence report failed:", err.message);
+    hubFailing = true;
+  }
+}
+
+if (HUB_KEY) {
+  reportPresence();
+  setInterval(reportPresence, HUB_REPORT_MS).unref();
+}
+
+/* The page's "I'm still here". Signed out is a quiet no-op rather than a 401:
+   the page only pings when signed in, and an anonymous visitor isn't someone
+   the hub can be told about anyway. */
+app.post("/presence", async (req, res) => {
+  if (!HUB_KEY) return res.status(204).end();
+  const account = await verifyAccount(req);
+  const handle = account?.handle?.toLowerCase();
+  if (handle && HUB_HANDLE.test(handle)) seen.set(handle, Date.now());
+  res.status(204).end();
+});
+
+/* The hide switch. Both directions act only on the caller's own handle, from
+   the verified token — a player may hide themselves and nobody else. */
+app.get("/me/hub", async (req, res) => {
+  if (!HUB_KEY) return res.json({ enabled: false });
+  const account = await verifyAccount(req);
+  if (!account) return res.status(401).json({ error: "Not signed in" });
+  const handle = account.handle?.toLowerCase();
+  if (!HUB_HANDLE.test(handle ?? "")) return res.status(409).json({ error: "Account has no usable handle" });
+  try {
+    const hub = await hubFetch(`/api/hidden?handle=${encodeURIComponent(handle)}`);
+    if (!hub.ok) throw new Error(`HTTP ${hub.status}`);
+    res.json({ enabled: true, hidden: (await hub.json()).hidden === true });
+  } catch (err) {
+    console.error("777.network /api/hidden failed:", err.message);
+    res.status(502).json({ error: "Could not reach 777.network" });
+  }
+});
+
+app.put("/me/hub", async (req, res) => {
+  if (!HUB_KEY) return res.status(404).json({ error: "Not connected to 777.network" });
+  const account = await verifyAccount(req);
+  if (!account) return res.status(401).json({ error: "Not signed in" });
+  const handle = account.handle?.toLowerCase();
+  if (!HUB_HANDLE.test(handle ?? "")) return res.status(409).json({ error: "Account has no usable handle" });
+  if (typeof req.body?.hidden !== "boolean") return res.status(400).json({ error: "hidden must be true or false" });
+  try {
+    const hub = await hubFetch("/api/hide", {
+      method: "POST",
+      body: JSON.stringify({ handle, hidden: req.body.hidden }),
+    });
+    // 409: they hid on the hub itself, and can only show again there.
+    if (hub.status === 409) {
+      return res.status(409).json({ error: "You hid on 777.network itself, so you can only show again there", hidden: true });
+    }
+    if (!hub.ok) throw new Error(`HTTP ${hub.status}`);
+    res.json({ enabled: true, hidden: (await hub.json()).hidden === true });
+  } catch (err) {
+    console.error("777.network /api/hide failed:", err.message);
+    res.status(502).json({ error: "Could not reach 777.network" });
+  }
+});
+
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(400).json({ error: err.message });

@@ -1207,6 +1207,31 @@ second join alongside likes would multiply rows and inflate the like count.
   section therefore stays visible with a single screenshot. Frontend only:
   `GET /screenshots` already sends every tag.
 
+## 777.network hub
+
+The site is listed on the remilia.net hub at sevensevenseven.net
+(777.network; docs at `/dev/docs`, the application and its key at
+`/dev/apps`). The hub shows, beside someone's name in other remilia.net games,
+which games and sites they're on right now — and for that it needs our
+*server* to report who is here, with a key.
+
+- **"Here" means a signed-in visitor with the page visible.** The page pings
+  `POST /presence` every 45s while visible; the backend keeps the handles it
+  saw in the last 90s and posts them to the hub's `/api/presence` every 60s.
+  The handle comes from the verified token, never the body, and an anonymous
+  ping is a no-op. Players on the Minecraft server itself are *not* reported:
+  nothing here can prove who is in game, and the user doesn't run the server.
+- **`HUB_KEY` lives on the backend service only.** Unset turns all of this off
+  and the page hides the switch (`GET /me/hub` answers `enabled: false`). The
+  hub's rules: keep the key on the server, send handles only, report only
+  signed-in players, offer a hide switch, render tags as text.
+- **The hide switch is `#hubBtn` in the account box**, through `GET`/`PUT
+  /me/hub`, which proxy the hub's `/api/hidden` and `/api/hide` for the
+  caller's own handle only. A 409 from the hub means they hid on the hub
+  itself and can only show again there.
+- The hub's front-page picture is `button/miladycraft-480x300.png`, made by
+  `make-button.py` with the other link-back images.
+
 ## Decisions already made
 
 - `DATABASE_URL` is set on the **frontend** service as well as the backend. The
