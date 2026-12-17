@@ -108,6 +108,7 @@ const formAccount = document.getElementById("formAccount");
 const signInBtn = document.getElementById("signInBtn");
 const accountBox = document.getElementById("account");
 const baseBtn = document.getElementById("baseBtn");
+const hubBtn = document.getElementById("hubBtn");
 const baseMarker = document.getElementById("baseMarker");
 const accountLink = document.getElementById("accountLink");
 const signOutBtn = document.getElementById("signOutBtn");
@@ -2001,6 +2002,7 @@ function renderAccount() {
   // A base belongs to an account, so signing out has to drop it rather than
   // leave the previous person's marker on the map.
   loadMyBase();
+  syncHub();
 }
 
 /* The whole palette is generated from one number, so signing in can simply
@@ -2154,6 +2156,100 @@ async function saveMyBase(x, z) {
 baseBtn.addEventListener("click", () => {
   playSound("CLICK");
   setPicking(!(picking && pickFor === "base"), "base");
+});
+
+/* ---- 777.network ---------------------------------------------------------
+   The hub shows, next to someone's name in other remilia.net games, that
+   they're on MiladyCraft right now. The backend holds the key and does the
+   reporting; the page only says "still here" while it's visible and signed
+   in, and offers the hide switch. With no key on the backend, GET /me/hub
+   answers enabled: false and none of this appears. */
+
+const HUB_PING_MS = 45_000;
+let hubTimer = null;
+let hubState = null; // { enabled, hidden } for the signed-in account
+
+async function pingHub() {
+  if (!Auth.account || document.visibilityState !== "visible") return;
+  try {
+    const token = await Auth.token();
+    if (!token) return;
+    await fetch(`${API}/presence`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    /* a missed ping just means the hub drops us a minute or two early */
+  }
+}
+
+function renderHub() {
+  hubBtn.hidden = !hubState?.enabled;
+  if (hubBtn.hidden) return;
+  hubBtn.setAttribute("aria-pressed", String(hubState.hidden));
+  hubBtn.textContent = hubState.hidden ? "Hidden on 777" : "Shown on 777";
+  hubBtn.title = hubState.hidden
+    ? "777.network isn't showing that you're here. Click to show it."
+    : "777.network shows that you're here, next to your name in other remilia.net games. Click to hide it.";
+}
+
+async function syncHub() {
+  clearInterval(hubTimer);
+  hubTimer = null;
+  hubState = null;
+  renderHub();
+  if (!Auth.account) return;
+
+  try {
+    const token = await Auth.token();
+    const res = await fetch(`${API}/me/hub`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) hubState = await res.json();
+  } catch {
+    /* the hub is an extra; the map works the same without it */
+  }
+  renderHub();
+  if (!hubState?.enabled || !Auth.account) return;
+  pingHub();
+  hubTimer = setInterval(pingHub, HUB_PING_MS);
+}
+
+// Coming back to a background tab counts at once, rather than at the next tick.
+document.addEventListener("visibilitychange", () => {
+  if (hubTimer) pingHub();
+});
+
+hubBtn.addEventListener("click", async () => {
+  if (!hubState?.enabled) return;
+  playSound("CLICK");
+  hubBtn.disabled = true;
+  try {
+    const token = await Auth.token();
+    const res = await fetch(`${API}/me/hub`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ hidden: !hubState.hidden }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 409 && body.hidden) {
+      // Hidden on the hub itself, which only the hub can undo.
+      hubState.hidden = true;
+      renderHub();
+      hubBtn.title = body.error;
+      playSound("ERROR");
+      return;
+    }
+    if (!res.ok) throw new Error(String(res.status));
+    hubState = body;
+    renderHub();
+    playSound("SUCCESS");
+  } catch (err) {
+    console.error("Could not change 777.network visibility:", err);
+    playSound("ERROR");
+  } finally {
+    hubBtn.disabled = false;
+  }
 });
 
 /* Offers only worlds that actually have a map, so a screenshot can't be filed
