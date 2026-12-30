@@ -5,7 +5,8 @@ repository. It does not cover the files below, which are not offered for reuse
 under it:
 
 - **Fonts:** `monorepo/frontend/fonts/` and `monorepo/frontend/public/fonts/`.
-  RemiliaMincho and RemiliaWestern are © Remilia Corporation.
+  RemiliaMincho and RemiliaWestern are © Remilia Corporation, included here
+  with permission. That permission does not extend to copies you make.
 - **Artwork:** `miladycraft.png`, `favicon.ico`, `no-base.gif` and everything in
   `button/`, all under `monorepo/frontend/public/`.
 - **Map images:** `monorepo/frontend/public/tiles/` and
